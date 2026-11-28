@@ -10,6 +10,13 @@ const VERBS = {
 const quoted = (names) => names.map((name) => `“${name}”`).join(', ')
 const many = (n, one, other) => `${n} ${n === 1 ? one : other}`
 
+// A map in plain words: where it came from and how many steps it holds.
+const ORIGINS = { default: 'Default map', mine: 'Mine', imported: 'Imported' }
+export const mapWords = ({ origin, steps }) => `${ORIGINS[origin] ?? origin} · ${many(steps, 'step', 'steps')}`
+
+// What moving a map did: the order decides which map wins when two know the same step on the same program.
+export const movedWords = (name, direction) => `${name} moved ${direction}. It now wins over ${direction === 'up' ? 'more' : 'fewer'} maps.`
+
 // The rows the one filter keeps: the node panel's rule, on the step's name, its tags and the programs it is learned for.
 export const knowledgeList = (rows, query) => rows.filter((row) => searchMatches(query, row.name, [...row.tags, ...row.technologies.map((t) => appLabel(t.app))]))
 

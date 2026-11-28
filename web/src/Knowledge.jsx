@@ -5,6 +5,7 @@ import ChatMessage from './ChatMessage.jsx'
 import { TeachFirst } from './FirstDay.jsx'
 import { Icon } from './icons.jsx'
 import { giveWords, knowledgeList, noteWords, permissionWords, stateWords, stopsWords, takeBackWords, teachMessage } from './knowledge.js'
+import Maps from './Maps.jsx'
 import Screen from './Screen.jsx'
 import { relearnMessage } from './stopped.js'
 import { useLoad } from './useLoad.js'
@@ -59,6 +60,8 @@ export default function Knowledge({ target, onTarget }) {
   const filter = (text) => { setTyped(text.slice(0, MAX_SEARCH)); setShown(PAGE) }
   const choose = (name) => { back.current = name; setSaid(''); setOpen(open === name ? null : name) }
   const changed = (words) => { setSaid(words); reload() }
+  // a map was switched or copied: the steps listed may be others now, and an open step may be gone
+  const mapsChanged = (words, { steps } = {}) => { setSaid(words); if (steps) { setOpen(null); reload() } }
 
   return (
     <div className="home knowledge">
@@ -66,11 +69,15 @@ export default function Knowledge({ target, onTarget }) {
         emptyId={query ? 'knowledge-none' : 'knowledge-empty'}
         empty={query ? `No step matches “${query}”.` : <><p>It has not learned any step yet.</p><TeachFirst /></>}
         above={(
-          <div className="apps-search" role="search">
-            <label htmlFor="knowledge-search">Find a step</label>
-            <input id="knowledge-search" data-testid="knowledge-search" type="search" value={typed} maxLength={MAX_SEARCH}
-              placeholder="for example: Save, or Excel" onChange={(e) => filter(e.target.value)} />
-          </div>
+          <>
+            <Maps onChanged={mapsChanged} />
+            <h2 className="steps-title">Steps</h2>
+            <div className="apps-search" role="search">
+              <label htmlFor="knowledge-search">Find a step</label>
+              <input id="knowledge-search" data-testid="knowledge-search" type="search" value={typed} maxLength={MAX_SEARCH}
+                placeholder="for example: Save, or Excel" onChange={(e) => filter(e.target.value)} />
+            </div>
+          </>
         )}>
         <ul className="apps-grid">
           {rows.slice(0, shown).map((row) => {

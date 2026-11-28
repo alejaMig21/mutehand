@@ -431,3 +431,21 @@ input[type="number"] { width: 70px; }
 .tech-state.tone-bad { color: var(--bad); }
 .app-permissions .app-problem { margin-bottom: 8px; }
 @media (max-width: 560px) { .app-note { max-width: 45%; } }
+
+/* Maps: the default map, then the person's; each row says what it is and carries its own controls (wrapping at any width) */
+.maps { display: flex; flex-direction: column; gap: 12px; }
+.maps h2, .steps-title { font-size: 20px; }
+.maps h3 { font-size: 17px; margin-top: 8px; }
+.maps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.map-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 12px 16px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; }
+.map-main { flex: 1 1 260px; min-width: 0; }
+.map-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; }
+.map-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.map-controls button[aria-disabled="true"] { opacity: .55; cursor: default; }
+.map-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 0 4px; font-weight: 600; cursor: pointer; }
+.map-switch input { width: 22px; height: 22px; margin: 0; cursor: pointer; }
+.map-why { max-width: 220px; }
+.map-new { display: flex; flex-direction: column; gap: 6px; }
+.map-new > div { display: flex; flex-wrap: wrap; gap: 12px; }
+.map-new input { flex: 1 1 220px; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 8px 14px; border-radius: 12px; font-size: 16px; }
+.flip { display: inline-flex; transform: rotate(180deg); }

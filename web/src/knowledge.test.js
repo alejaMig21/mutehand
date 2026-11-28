@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setAppNames } from './catalog.js'
-import { knowledgeList, knowledgeTarget, noteWords, permissionWords, stateWords, takeBackWords, teachMessage, giveWords } from './knowledge.js'
+import { knowledgeList, knowledgeTarget, mapWords, movedWords, noteWords, permissionWords, stateWords, takeBackWords, teachMessage, giveWords } from './knowledge.js'
 import { relearnMessage } from './stopped.js'
 
 const tech = (app, extra) => ({ app, private: false, state: 'suspect', not_confirmed: false, map: 'My knowledge', ...extra })
@@ -91,4 +91,15 @@ test('the messages to send name the app and never start anything', () => {
   const update = relearnMessage('Excel')
   assert.match(update, /Excel was updated and its steps have to be learned again/)
   assert.doesNotMatch(update, /Claude Code|folder/) // plain words for a person who does not know the vocabulary
+})
+
+test('a map says what it is in plain words: its origin and how many steps it holds', () => {
+  assert.equal(mapWords({ origin: 'default', steps: 12 }), 'Default map · 12 steps')
+  assert.equal(mapWords({ origin: 'mine', steps: 1 }), 'Mine · 1 step')
+  assert.equal(mapWords({ origin: 'imported', steps: 0 }), 'Imported · 0 steps')
+})
+
+test('what moving a map did is said in words that name the map and the effect', () => {
+  assert.equal(movedWords('Taxes', 'down'), 'Taxes moved down. It now wins over fewer maps.')
+  assert.equal(movedWords('Taxes', 'up'), 'Taxes moved up. It now wins over more maps.')
 })
