@@ -551,8 +551,8 @@ def step_reports(user_db: Path, steps: list[Step]) -> list[dict]:
         states = {(app, name): rest for app, name, *rest in db.execute(
             "SELECT app, name, local_successes, local_failures, rejected, restored, why FROM step_state")}
         seen = dict(db.execute("SELECT app, version FROM app_seen"))
+        copied = borrowed_steps(db)
     borrowed = {m.id for m in list_maps(user_db) if m.origin in (DEFAULT, IMPORTED)}
-    copied = borrowed_steps(user_db)
     reports = []
     for step in steps:
         *state, why = states.get((step.app, step.name), (0, 0, False, False, None))

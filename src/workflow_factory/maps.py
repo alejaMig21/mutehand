@@ -299,11 +299,10 @@ def _has_steps(db: sqlite3.Connection) -> bool:
     return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'steps'").fetchone() is not None
 
 
-def borrowed_steps(user_db: Path) -> set[tuple[str, str, str]]:
+def borrowed_steps(db: sqlite3.Connection) -> set[tuple[str, str, str]]:
     """(map id, technology, step name) of the steps that hold content learned elsewhere inside a map of the person's."""
-    with closing(sqlite3.connect(user_db)) as db:
-        db.execute(BORROWED)
-        return set(db.execute("SELECT map_id, app, name FROM map_borrowed"))
+    db.execute(BORROWED)
+    return set(db.execute("SELECT map_id, app, name FROM map_borrowed"))
 
 
 def taught_here(user_db: Path, map_id: str, app: str, name: str) -> None:
