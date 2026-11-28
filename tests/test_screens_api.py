@@ -32,7 +32,12 @@ def run_and_wait(server, flow_id, context=None):
 # --- step states: the numbers behind them, and Reject / Restore -----------------------------------
 
 def states(server, app="paint.exe"):
-    return {action["name"]: action["state"] for action in call(server, f"/api/apps/{app}")[1]["steps"]}
+    return {row["name"]: tech["state"] for row in call(server, "/api/knowledge")[1] for tech in row["technologies"] if tech["app"] == app}
+
+
+def permissions(server, step_name, app="paint.exe"):
+    one = call(server, f"/api/knowledge/{step_name}")[1]
+    return next(tech for tech in one["technologies"] if tech["app"] == app)["permissions"]
 
 
 def test_a_step_report_shows_the_numbers_behind_the_confidence(tmp_path):
@@ -84,10 +89,10 @@ def test_a_consent_can_be_revoked_over_the_api_but_never_granted(tmp_path):
     server = make_server(tmp_path)
     scope = {"app": "paint.exe", "control": "Send", "action": "click"}
     try:
-        listed = call(server, "/api/apps/paint.exe")[1]["permissions"]
+        listed = permissions(server, "open-menu")
         granted = call(server, "/api/consents", "POST", scope)  # there is no grant route
         revoked = call(server, "/api/consents", "DELETE", scope)
-        after = call(server, "/api/apps/paint.exe")[1]["permissions"]
+        after = permissions(server, "open-menu")
     finally:
         server.stop()
 
