@@ -80,13 +80,29 @@ _Avoid_: Stale, expired
 Confidence states of a step, derived from its success and failure counters. Rejected can only be restored by a human.
 _Avoid_: Good, bad
 
-**Factory knowledge**:
-The read-only steps, recipes and template flows shipped with each build.
-_Avoid_: Default data, built-in
+**Knowledge map**:
+A set of what was learned, steps with their tags and one locator per technology, that can be switched on or off, copied, imported and exported. Maps stack as layers; the higher layer wins when two hold the same step on the same technology. Shown on screen as **Knowledge**.
+_Avoid_: Library, pack, profile
 
-**User knowledge**:
-The steps, recipes, flows, consents, doubts and history that belong to one user and are never replaced by an update.
+**Default map**:
+The knowledge map that ships inside the app: read-only, always the lowest layer, and can be turned off but not deleted. It is the factory layer of ADR 0003.
+_Avoid_: Factory data, built-in
+
+**User map**:
+A knowledge map that belongs to one user and is never replaced by an update.
 _Avoid_: Local data, custom data
+
+**Receiving map**:
+The one user map where what the tutor teaches is saved.
+_Avoid_: Active map, target
+
+**Not confirmed on this machine**:
+The mark on a step that came from the default map or an import until it has worked once on this machine.
+_Avoid_: Unverified, untrusted
+
+**Factory knowledge** and **User knowledge**:
+Older names for the default map and the user maps.
+_Avoid_: Using them in new text
 
 **Origin**:
 Whether a step came from factory knowledge or was taught locally.
