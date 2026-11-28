@@ -42,6 +42,7 @@ test('a technology says in plain words how far it can be trusted', () => {
 test('a permission is said as what it lets the apprentice do, and a private app keeps its control to itself', () => {
   assert.equal(permissionWords({ control: 'Send', action: 'click' }, false), 'Press “Send”')
   assert.equal(permissionWords({ control: 'Subject', action: 'type_value' }, false), 'Type into “Subject”')
+  assert.equal(permissionWords({ control: 'File name', action: 'set_value' }, false), 'Replace the text of “File name”')
   assert.equal(permissionWords({ control: '*', action: 'click' }, false), 'Press anything')
   assert.equal(permissionWords({ control: 'Chat with Ana', action: 'click' }, true), 'Press a control')
   assert.equal(permissionWords({ control: 'x', action: 'something_new' }, false), 'something new “x”')

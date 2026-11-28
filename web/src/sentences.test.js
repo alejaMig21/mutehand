@@ -7,7 +7,7 @@ const words = (...args) => sentenceOf(...args).join('')
 const meta = (action, extra) => ({ app: 'paint.exe', action, locator: { role: 'button', name: 'Menu' }, ...extra })
 
 test('each way a step acts has its own sentence, with the control and the app', () => {
-  const said = Object.fromEntries(['click', 'select', 'drag', 'type_value', 'type_secret', 'read_value', 'paste_text', 'press_keys']
+  const said = Object.fromEntries(['click', 'select', 'drag', 'type_value', 'set_value', 'type_secret', 'read_value', 'paste_text', 'press_keys']
     .map((action) => [action, words({ step: 'open-menu' }, meta(action))]))
 
   assert.deepEqual(said, {
@@ -15,6 +15,7 @@ test('each way a step acts has its own sentence, with the control and the app', 
     select: 'Selects the Menu button in Paint.',
     drag: 'Drags the Menu button in Paint to another place.',
     type_value: 'Types text into the Menu button in Paint.',
+    set_value: 'Replaces the text of the Menu button in Paint.',
     type_secret: 'Types a saved secret into the Menu button in Paint.',
     read_value: 'Reads what the Menu button shows in Paint.',
     paste_text: 'Pastes text into Paint where the cursor is, once it finds the Menu button.',

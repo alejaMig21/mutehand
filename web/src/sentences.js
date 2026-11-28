@@ -12,6 +12,7 @@ const ACTIONS = {
   select: (app) => ['Selects', ` in ${app}.`],
   drag: (app) => ['Drags', ` in ${app} to another place.`],
   type_value: (app) => ['Types text into', ` in ${app}.`],
+  set_value: (app) => ['Replaces the text of', ` in ${app}.`],
   type_secret: (app) => ['Types a saved secret into', ` in ${app}.`],
   read_value: (app) => ['Reads what', ` shows in ${app}.`],
   paste_text: (app) => [`Pastes text into ${app} where the cursor is, once it finds`, '.'],

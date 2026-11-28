@@ -4,7 +4,7 @@ import { appLabel } from './catalog.js'
 import { searchMatches } from './search.js'
 
 const VERBS = {
-  click: 'Press', select: 'Select', type_value: 'Type into', type_secret: 'Type a password into', read_value: 'Read',
+  click: 'Press', select: 'Select', type_value: 'Type into', set_value: 'Replace the text of', type_secret: 'Type a password into', read_value: 'Read',
   paste_text: 'Paste into', press_keys: 'Send keys to', drag: 'Drag',
 }
 const quoted = (names) => names.map((name) => `“${name}”`).join(', ')
