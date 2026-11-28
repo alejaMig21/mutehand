@@ -211,7 +211,7 @@ def test_the_tutor_lists_what_the_apprentice_already_knows_of_an_app(tmp_path):
     result = payload(ask(server_for(tmp_path, {}), "list_known_steps", {"technology": "paint.exe"}))["result"]
 
     assert sorted(entry["name"] for entry in result) == ["open-menu", "save-file"]
-    assert all(set(entry) == {"name", "action", "tags", "technologies", "state"} for entry in result)
+    assert all(set(entry) == {"name", "action", "tags", "technologies", "maps", "state"} for entry in result)
 
 
 def test_a_flow_made_from_steps_the_apprentice_knows_is_saved_ready_and_titled(tmp_path):
@@ -397,7 +397,7 @@ def test_a_step_known_on_several_technologies_is_listed_once_with_all_of_them_an
 
     assert sorted(result) == ["Pick colour", "Save", "Éxport data"]
     assert result["Save"]["technologies"] == ["notepad.exe", "paint.exe"] and result["Save"]["tags"] == ["file"]
-    assert set(result["Save"]) == {"name", "action", "tags", "technologies", "state"}
+    assert set(result["Save"]) == {"name", "action", "tags", "technologies", "maps", "state"}
 
 
 def test_listing_by_technology_by_tag_and_by_text(tmp_path):

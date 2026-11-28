@@ -133,3 +133,55 @@ def test_the_listing_of_known_steps_reads_across_the_enabled_maps(tmp_path):
     listed = payload(ask(tutor_server(tmp_path, FakeDesktop(controls=[])), "list_known_steps", {}))["result"]
     assert [e["name"] for e in listed] == ["open-menu", "save-file"]
     assert "Factory menu" not in json.dumps(listed)
+
+
+def test_the_answer_to_a_lesson_names_the_map_it_was_saved_in(tmp_path):
+    server = tutor_server(tmp_path, FakeDesktop(controls=[button("Save")]))
+
+    saved = teach(server)
+
+    receiving = next(m for m in list_maps(tmp_path / "user.db") if m.receiving)
+    assert saved["status"] == "saved" and saved["map"] == receiving.name
+
+
+def test_the_listing_says_which_map_each_technologys_locator_comes_from_and_a_step_on_two_programs_appears_once(tmp_path):
+    from workflow_factory.maps import create_map
+
+    write_step(tmp_path / "factory.db", step("save", "Save workbook", app="excel.exe", origin="factory"))
+    user_db = tmp_path / "user.db"
+    save_step(user_db, step("save", "Save picture", app="paint.exe"))
+    mine = next(m for m in list_maps(user_db) if m.receiving)
+    friend = create_map(user_db, "From a friend", origin="imported")
+    write_step(friend.path, step("save", "Save notes", app="notepad.exe"))
+
+    listed = payload(ask(tutor_server(tmp_path, FakeDesktop(controls=[])), "list_known_steps", {}))["result"]
+
+    assert len(listed) == 1 and listed[0]["name"] == "save"
+    assert listed[0]["maps"] == {"excel.exe": "Default knowledge", "paint.exe": mine.name, "notepad.exe": "From a friend"}
+    set_enabled(user_db, friend.id, False)
+    listed = payload(ask(tutor_server(tmp_path, FakeDesktop(controls=[])), "list_known_steps", {}))["result"]
+    assert set(listed[0]["maps"]) == {"excel.exe", "paint.exe"}
+
+
+def test_a_private_technologys_steps_leave_no_name_and_no_map_in_the_listing(tmp_path):
+    from workflow_factory.maps import create_map
+
+    user_db = tmp_path / "user.db"
+    secret_map = create_map(user_db, "Chats of Maria")
+    write_step(secret_map.path, step("send-it", "Chat with Maria", app="telegram.exe"))
+    save_step(user_db, step("save", "Save"))
+
+    listed = payload(ask(tutor_server(tmp_path, FakeDesktop(controls=[])), "list_known_steps", {}))["result"]
+
+    assert {"private": True, "count": 1} in listed
+    text = json.dumps(listed)
+    assert "send-it" not in text and "Maria" not in text and "telegram" not in text
+
+
+def test_no_tutor_tool_creates_deletes_or_switches_a_map(tmp_path):
+    from test_mcp_server import listed_tools
+
+    tools = listed_tools(tutor_server(tmp_path, FakeDesktop(controls=[])))
+    names = [t.name for t in tools] + [p for t in tools for p in t.input_schema.get("properties", {})]
+
+    assert [n for n in names if "map" in n.lower()] == []
