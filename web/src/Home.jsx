@@ -13,7 +13,7 @@ import { blockedWords, flowTitle, lastRunWords, PAUSED_WORDS, runNoteWords, time
 
 // The first screen: the person's flows ("flows" on screen), how each went, and Run now. `onOpen` shows a flow on the
 // flow screen, `onNew` an empty one; `left` holds the flow the person has just come back from, if any.
-export default function Home({ following, tried, left, onOpen, onNew }) {
+export default function Home({ following, tried, left, onOpen, onNew, onKnowledge }) {
   const { offline, attach, settled } = following
   const load = useLoad('/api/flow-overview', { keep: true })
   const { reload } = load
@@ -44,7 +44,7 @@ export default function Home({ following, tried, left, onOpen, onNew }) {
   return (
     <div className="home">
       <Attention items={needs.data} tries={tried.tries} hide={tried.hide} tryAgain={tried.tryAgain} onChanged={() => { reload(); reloadNeeds() }}
-        running={(id) => following.runs[id]?.status === 'running'} />
+        running={(id) => following.runs[id]?.status === 'running'} onKnowledge={onKnowledge} />
       <Screen title={none && bare ? FIRST_DAY_TITLE : 'Your flows'} load={load} isEmpty={false}
         help={none && bare ? 'When you press a button, or by itself every morning.' : undefined}
         above={offline && <p role="status">{UNREACHABLE} Trying again…</p>}

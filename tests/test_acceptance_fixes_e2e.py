@@ -1,4 +1,4 @@
-"""What the non-technical personas could not do on Home and Apps (editor rethink, ticket 14), each fixed once and kept fixed.
+"""What the non-technical personas could not do on Home and Knowledge (editor rethink, ticket 14), each fixed once and kept fixed.
 Driven in the built editor. Opt-in: `pytest -m web`."""
 
 import re
@@ -6,16 +6,14 @@ import re
 import pytest
 from acceptance_server import everyday, many_apps
 from fake_scheduler import FakeScheduler
-from test_apps_e2e import app_row, apps_screen
-from test_canvas_e2e import stub_clipboard
+from knowledge_pages import knowledge_screen, open_step
 from test_editor_e2e import DIST
 from test_flow_more_e2e import more, served
 from test_home_e2e import home, put_flow, put_flows, rejected, row, run_button, says
 
-from workflow_factory import grant_consent, save_step
+from workflow_factory import save_step
 from workflow_factory.api import ApiServer
 from workflow_factory.consent import consents
-from workflow_factory.steps import revalidate_changed_versions
 
 from fake_desktop import step
 
@@ -37,18 +35,15 @@ def test_a_flow_blocked_by_a_rejected_action_points_to_the_allow_again_that_exis
 
 # --- 2: nothing that looks like a button does nothing -----------------------------------------------------------------
 
-def test_the_actions_of_an_app_are_plain_labels_and_a_flow_that_cannot_run_says_why_when_pressed(tmp_path):
-    db = tmp_path / "user.db"
-    save_step(db, step("Open file", "Alpha", app="excel.exe"))
+def test_the_state_of_a_step_is_a_plain_label_and_a_flow_that_cannot_run_says_why_when_pressed(tmp_path):
     put_flows(tmp_path)
-    rejected(db)
+    rejected(tmp_path / "user.db")
     with home(tmp_path) as (page, _):
-        apps_screen(page)
-        app_row(page, "excel.exe").click()
-        label = page.get_by_test_id("app-step-Open file")
-        look = label.evaluate(
-            "(e) => { const s = getComputedStyle(e); return [s.backgroundColor, s.borderTopWidth, s.borderTopLeftRadius] }")
-        assert look == ["rgba(0, 0, 0, 0)", "0px", "0px"]
+        knowledge_screen(page)
+        card = open_step(page, "open-menu")
+        look = card.get_by_test_id("state-paint.exe").evaluate(
+            "(e) => { const s = getComputedStyle(e); return [s.backgroundColor, s.borderTopWidth, s.borderTopLeftRadius, s.cursor] }")
+        assert look == ["rgba(0, 0, 0, 0)", "0px", "0px", "auto"]
 
         page.get_by_test_id("tab-home").click()
         run_button(page, "stuck").click(force=True)
@@ -56,29 +51,6 @@ def test_the_actions_of_an_app_are_plain_labels_and_a_flow_that_cannot_run_says_
 
 
 # --- 3: permissions are always there ----------------------------------------------------------------------------------
-
-def test_an_open_app_always_shows_its_permissions_with_a_plain_empty_state(tmp_path):
-    db = tmp_path / "user.db"
-    save_step(db, step("Open file", "Alpha", app="excel.exe"))
-    save_step(db, step("Send", "Alpha", app="mail.exe"))
-    grant_consent(db, "mail.exe", "Send", "click")
-    with home(tmp_path) as (page, _):
-        apps_screen(page)
-        assert "1 permission" in app_row(page, "mail.exe").inner_text()
-        assert "permission" not in app_row(page, "excel.exe").inner_text()
-
-        app_row(page, "excel.exe").click()
-        card = page.get_by_test_id("app-card-excel.exe")
-        card.get_by_test_id("app-no-permissions").wait_for()
-        assert "You have not given it any permission" in card.inner_text()
-        assert card.get_by_role("button", name="Take back").count() == 0
-
-        app_row(page, "mail.exe").click()
-        mail = page.get_by_test_id("app-card-mail.exe")
-        mail.get_by_role("button", name="Take back").wait_for()
-        assert mail.get_by_role("button", name="Take back").is_visible()
-        assert "You have not given it any permission" not in mail.inner_text()
-
 
 @pytest.mark.parametrize("data", [everyday, many_apps])
 def test_the_persona_data_has_a_permission_to_take_back(tmp_path, data):
@@ -127,26 +99,6 @@ def test_allowing_again_on_home_does_not_move_the_list_and_answers_where_it_was_
         assert abs(row(page, "morning").bounding_box()["y"] - before) <= 2
 
 
-def test_opening_an_app_keeps_the_row_pressed_where_it_was(tmp_path):
-    db = tmp_path / "user.db"
-    for n in range(25):
-        save_step(db, step("open", "Alpha", app=f"program{n:02}.exe"))
-    with home(tmp_path) as (page, _):
-        apps_screen(page)
-        target = app_row(page, "program08.exe")
-        target.scroll_into_view_if_needed()
-        page.evaluate("() => window.scrollBy(0, 40)")
-        before = target.bounding_box()["y"]
-
-        target.click()
-
-        card = page.get_by_test_id("app-card-program08.exe")
-        card.wait_for()
-        assert abs(target.bounding_box()["y"] - before) <= 2
-        rect = card.bounding_box()
-        assert 0 <= rect["y"] < page.viewport_size["height"]  # and what it opened is in view
-
-
 # --- 6: delete can always be undone ------------------------------------------------------------------------------------
 
 def test_the_undo_notice_takes_the_place_of_the_deleted_flow_and_survives_a_reload(tmp_path):
@@ -177,36 +129,15 @@ def test_the_undo_notice_takes_the_place_of_the_deleted_flow_and_survives_a_relo
 
 # --- 7: no code is ever shown ---------------------------------------------------------------------------------------------
 
-def test_a_pasted_wall_of_text_is_cut_and_a_refused_search_never_shows_a_code(tmp_path):
+def test_a_list_the_server_refuses_never_shows_a_code(tmp_path):
     save_step(tmp_path / "user.db", step("open", "Alpha", app="excel.exe"))
     with home(tmp_path) as (page, _):
-        apps_screen(page)
-        field = page.get_by_test_id("apps-search")
-        field.fill("x" * 100_000)
-        page.get_by_test_id("apps-search-go").click()
-        page.wait_for_timeout(500)
-        assert len(field.input_value()) <= 200
-        assert "HTTP" not in page.locator("main").inner_text()
-
-        page.route("**/api/apps?q=*", lambda route: route.fulfill(status=414, body=""))
-        field.fill("anything")
-        page.get_by_test_id("apps-search-go").click()
+        page.route("**/api/knowledge", lambda route: route.fulfill(status=414, body=""))
+        knowledge_screen(page)
         error = page.get_by_test_id("load-error")
         error.wait_for()
         assert "HTTP" not in error.inner_text() and "414" not in error.inner_text()
         assert error.get_by_role("button", name="Try again").is_visible()
-
-
-# --- 8: Apps on the first day -------------------------------------------------------------------------------------------
-
-def test_apps_with_nothing_learned_says_how_to_teach_with_a_copy_button(tmp_path):
-    with home(tmp_path) as (page, _):
-        stub_clipboard(page)
-        apps_screen(page)
-        page.get_by_test_id("apps-empty").wait_for()
-        page.get_by_test_id("chat-message").get_by_role("button", name="Copy this message").click()
-        page.get_by_text("Copied. Paste it in the chat.").wait_for()
-        assert "Claude Code" not in page.locator("main").inner_text()
 
 
 # --- 9: the daily time is shown as it was typed --------------------------------------------------------------------------
@@ -224,28 +155,6 @@ def test_a_daily_time_is_shown_in_the_clock_the_person_typed_it_in_and_saved_is_
         # the row re-reads the schedule after the save, so wait for it instead of reading it at once
         page.get_by_test_id("daily-morning").filter(has_text="7:05 PM").wait_for()
         assert "19:05" not in row(page, "morning").inner_text()
-
-
-# --- 10: one message per app -----------------------------------------------------------------------------------------------
-
-def test_an_app_with_ten_actions_to_learn_again_offers_one_message_in_plain_words(tmp_path):
-    db = tmp_path / "user.db"
-    for n in range(10):
-        save_step(db, step(f"Step {n}", "Alpha", app="excel.exe", version="0.9"))
-    revalidate_changed_versions(db, "excel.exe", "1.0")
-    with home(tmp_path) as (page, _):
-        stub_clipboard(page)
-        apps_screen(page)
-        app_row(page, "excel.exe").click()
-        card = page.get_by_test_id("app-card-excel.exe")
-        buttons = card.get_by_role("button", name="Show me the message to copy")
-        buttons.wait_for()
-        assert buttons.count() == 1
-        buttons.click()
-        assert card.get_by_test_id("chat-message").count() == 1
-        text = card.get_by_test_id("chat-message").inner_text()
-        assert "was updated and its steps have to be learned again" in text
-        assert "Claude Code" not in text and "folder" not in text
 
 
 # --- 11: Run now answers at once -----------------------------------------------------------------------------------------

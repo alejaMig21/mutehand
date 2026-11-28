@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { api, loadAppNames, LOCKED } from './api.js'
-import Apps from './Apps.jsx'
 import { useTryAgain } from './Attention.jsx'
 import { getAppNames, onAppNames } from './catalog.js'
 import Editor from './Editor.jsx'
 import Home from './Home.jsx'
+import Knowledge from './Knowledge.jsx'
 import { useRuns } from './useRuns.js'
 
-// Home and Apps are the places; the flow screen is reached from Home and has no tab of its own
+// Home and Knowledge are the places; the flow screen is reached from Home and has no tab of its own
 const SCREENS = [
   ['home', 'Home', null],
-  ['apps', 'Apps', Apps],
+  ['knowledge', 'Knowledge', Knowledge],
   ['editor', 'Flow', null],
 ]
 const TABS = SCREENS.filter(([id]) => id !== 'editor')
@@ -28,11 +28,13 @@ export default function App() {
   const [closed, setClosed] = useState(false)
   const [locked, setLocked] = useState(false)
   const [unsaved, setUnsaved] = useState(false)
+  const [target, setTarget] = useState(null) // where a card on Home leads in Knowledge, until Knowledge takes it
   const following = useRuns() // shared by Home and the flow screen: a run stays followed across screens
   const tried = useTryAgain(following) // so is a try again: it is reported wherever the person is when it ends
   const flowScreen = useRef(null)
   // the flow screen answers false when the person keeps what it holds instead: then Home stays
   const showFlow = (shown) => shown && setScreen('editor')
+  const showKnowledge = (to) => { setTarget(to); setScreen('knowledge') }
   const left = useRef(null) // the flow left through the flow screen's way back: Home gives the focus to its row
   const goHome = (id) => { left.current = id ?? ''; setScreen('home') }
   useEffect(() => {
@@ -104,14 +106,14 @@ export default function App() {
       <main className="screen">
         {/* the editor stays mounted so unsaved nodes, edges and run context survive a tab change */}
         <div style={{ display: screen === 'editor' ? 'block' : 'none', height: '100%' }}>
-          <Editor ref={flowScreen} active={screen === 'editor'} onOpen={setScreen} onBack={goHome} onUnsaved={setUnsaved}
+          <Editor ref={flowScreen} active={screen === 'editor'} onOpen={showKnowledge} onBack={goHome} onUnsaved={setUnsaved}
             following={following} tried={tried} />
         </div>
         {screen === 'home' && (
-          <Home following={following} tried={tried} left={left} onOpen={(id) => showFlow(flowScreen.current.open(id))}
+          <Home following={following} tried={tried} left={left} onOpen={(id) => showFlow(flowScreen.current.open(id))} onKnowledge={showKnowledge}
             onNew={() => showFlow(flowScreen.current.create())} />
         )}
-        {Current && <Current onStart={() => setScreen('editor')} />}
+        {Current && <Current target={target} onTarget={() => setTarget(null)} />}
       </main>
     </div>
   )

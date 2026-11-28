@@ -170,7 +170,7 @@ def test_a_sensitive_step_is_marked_in_words_in_the_palette_not_only_by_colour(e
 
 
 def open_page(playwright, server, screen="editor"):
-    """A new headless page. "editor" opens an empty flow from Home, the way a person reaches the flow screen; "apps" the Apps
+    """A new headless page. "editor" opens an empty flow from Home, the way a person reaches the flow screen; "knowledge" the Knowledge
     tab; None leaves it where a person first lands (Home)."""
     browser = playwright.chromium.launch(
         headless=True, executable_path=HEADLESS_SHELL[0] if HEADLESS_SHELL else None)

@@ -1,4 +1,4 @@
-"""Editor rethink, ticket 13: only Home, Apps and the flow screen remain. Each ability of the six old screens (Steps, Tutor
+"""Editor rethink, ticket 13: only Home, Knowledge (was Apps) and the flow screen remain. Each ability of the six old screens (Steps, Tutor
 queue, Run history, Schedules, Consents, Setup check) is proven where it lives now, and the program can be closed from
 the navigation. Driven in the built editor against the real API with the stand-in desktop and Windows scheduler.
 Opt-in: `pytest -m web`."""
@@ -67,18 +67,19 @@ def a_stopped_flow(tmp_path):
 
 # --- navigation -----------------------------------------------------------------------------------------------------
 
-def test_the_navigation_is_home_apps_and_close_the_program_and_none_of_the_old_screens_is_reachable(tmp_path):
+def test_the_navigation_is_home_knowledge_and_close_the_program_and_none_of_the_old_screens_is_reachable(tmp_path):
     put_flows(tmp_path)
     with served(tmp_path) as (page, _, _, _):
         at_home(page)
         shown = page.locator("nav[aria-label=screens] button:visible, nav[aria-label=screens] summary")
         names = [b.inner_text().strip() for b in shown.all()]
-        assert names == ["Mutehand", "Home", "Apps", "More"]  # the name leads Home; closing the program is inside More
+        assert names == ["Mutehand", "Home", "Knowledge", "More"]  # the name leads Home; closing the program is inside More
         page.get_by_test_id("app-more-toggle").click()
         assert page.get_by_test_id("quit").inner_text().strip() == "Close the program"
         page.get_by_test_id("app-more-toggle").click()
         for old in ("library", "queue", "history", "schedules", "consents", "checks", "editor"):
             assert page.get_by_test_id(f"tab-{old}").count() == 0
+        assert page.get_by_test_id("tab-apps").count() == 0
         page.get_by_test_id("open-flow-morning").click()
         on_the_flow_screen(page, "Morning report", 2)
         assert page.get_by_test_id("tab-home").get_attribute("aria-current") == "page"  # the flow screen belongs to Home
@@ -88,14 +89,14 @@ def test_the_navigation_is_home_apps_and_close_the_program_and_none_of_the_old_s
         at_home(page)
 
 
-def test_a_screen_title_names_only_home_or_apps(tmp_path):
+def test_a_screen_title_names_only_home_or_knowledge(tmp_path):
     put_flows(tmp_path)
     with served(tmp_path) as (page, _, _, _):
         at_home(page)
         assert page.title() == "Home · Mutehand"
-        page.get_by_test_id("tab-apps").click()
-        page.wait_for_function("() => document.title.startsWith('Apps')")
-        assert page.get_by_test_id("tab-apps").get_attribute("aria-current") == "page"
+        page.get_by_test_id("tab-knowledge").click()
+        page.wait_for_function("() => document.title.startsWith('Knowledge')")
+        assert page.get_by_test_id("tab-knowledge").get_attribute("aria-current") == "page"
 
 
 @pytest.mark.parametrize("width", [683, 390])
@@ -105,12 +106,12 @@ def test_the_navigation_fits_a_narrow_window_is_readable_and_works_from_the_keyb
         at_home(page)
         assert page.evaluate(NO_SIDEWAYS_SCROLL) and page.evaluate(CONTRAST) == []
         page.get_by_test_id("app-more-toggle").click()
-        for test_id in ("tab-home", "tab-apps", "app-more-toggle", "quit"):
+        for test_id in ("tab-home", "tab-knowledge", "app-more-toggle", "quit"):
             rect = page.get_by_test_id(test_id).bounding_box()
             assert rect["x"] >= 0 and rect["x"] + rect["width"] <= width and rect["height"] >= 44, test_id
-        tab_to(page, "tab-apps")
+        tab_to(page, "tab-knowledge")
         page.keyboard.press("Enter")
-        page.get_by_role("heading", name="Programs it knows").wait_for()
+        page.get_by_role("heading", name="Knowledge", exact=True).wait_for()
         assert page.evaluate(NO_SIDEWAYS_SCROLL)
 
 
@@ -182,7 +183,7 @@ def test_closing_with_a_change_that_is_not_kept_asks_first(tmp_path):
 
 # --- Steps: the actions of an app, what is wrong with them, Allow again -----------------------------------------------
 
-def test_the_actions_of_an_app_are_listed_by_name_and_a_rejected_one_says_why_and_is_allowed_again_from_apps_and_home(tmp_path):
+def test_a_rejected_step_says_why_and_is_allowed_again_from_knowledge_and_home(tmp_path):
     db = tmp_path / "user.db"
     put_flows(tmp_path)
     save_step(db, step("factory-only", "Gamma", origin="factory"))
@@ -190,17 +191,19 @@ def test_the_actions_of_an_app_are_listed_by_name_and_a_rejected_one_says_why_an
     with served(tmp_path) as (page, _, _, _):
         says(page, "morning", "Not ready yet")
         page.get_by_test_id("attention-allow-again-paint.exe-save-file").wait_for()  # Home: the flow it blocks
-        page.get_by_test_id("tab-apps").click()
-        page.get_by_test_id("app-row-paint.exe").click()
-        card = page.get_by_test_id("app-card-paint.exe")
-        card.get_by_test_id("app-problem-save-file").wait_for()
-        assert "3 steps" in card.inner_text()
-        assert {"open-menu", "factory-only"} <= {a.inner_text() for a in card.locator("[data-testid^=app-step-]").all()}
-        assert "You blocked it." in card.get_by_test_id("app-problem-save-file").inner_text()
+        page.get_by_test_id("tab-knowledge").click()
+        page.get_by_test_id("knowledge-search").fill("paint")
+        page.get_by_test_id("step-row-save-file").wait_for()
+        assert {"open-menu", "save-file", "factory-only"} <= {r.get_attribute("data-testid").removeprefix("step-row-")
+                                                              for r in page.locator("[data-testid^=step-row-]").all()}
+        page.get_by_test_id("step-row-save-file").click()
+        card = page.get_by_test_id("step-card-save-file")
+        card.get_by_test_id("blocked-paint.exe").wait_for()
+        assert "You blocked it." in card.get_by_test_id("blocked-paint.exe").inner_text()
 
-        card.get_by_test_id("app-allow-again-save-file").click()
+        card.get_by_test_id("allow-again-paint.exe").click()
 
-        card.get_by_test_id("app-problem-save-file").wait_for(state="detached")
+        card.get_by_test_id("blocked-paint.exe").wait_for(state="detached")
         assert state_of(db, "save-file") != "rejected"
         page.get_by_test_id("tab-home").click()
         says(page, "morning", "Never run")
@@ -208,17 +211,17 @@ def test_the_actions_of_an_app_are_listed_by_name_and_a_rejected_one_says_why_an
 
 # --- Consents: what it may do, taking it back ------------------------------------------------------------------------
 
-def test_a_permission_is_listed_in_its_app_taken_back_after_asking_and_never_granted_there(tmp_path):
+def test_a_permission_is_listed_on_its_step_and_taken_back_only_after_asking(tmp_path):
     db = tmp_path / "user.db"
     save_step(db, step("Send it", "Send", app="mail.exe", sensitive=Sensitivity.OUTWARD_ACTION))
     grant_consent(db, "mail.exe", "Send", "click")
     with served(tmp_path) as (page, _, _, _):
-        page.get_by_test_id("tab-apps").click()
-        page.get_by_test_id("app-row-mail.exe").click()
-        card = page.get_by_test_id("app-card-mail.exe")
-        permission = card.get_by_test_id("app-permission-Send-click")
+        page.get_by_test_id("tab-knowledge").click()
+        page.get_by_test_id("step-row-Send it").click()
+        card = page.get_by_test_id("step-card-Send it")
+        permission = card.get_by_test_id("permission-mail.exe-Send-click")
         assert "Press “Send”" in permission.inner_text()
-        assert page.get_by_role("button", name=re.compile("Grant|Allow always", re.I)).count() == 0  # taking back only
+        assert page.get_by_role("button", name=re.compile("Grant|Allow always", re.I)).count() == 0  # nothing offers a permission it has
 
         permission.get_by_role("button", name="Take back").click()
         card.get_by_test_id("take-back-ask").wait_for()
@@ -260,8 +263,8 @@ def test_a_half_typed_note_survives_leaving_home_and_a_reload_until_it_is_kept(t
         card.get_by_test_id("attention-ask-help-weekly").click()
         card.get_by_test_id("attention-note-weekly").fill("half an answer")
 
-        page.get_by_test_id("tab-apps").click()
-        page.get_by_role("heading", name="Programs it knows").wait_for()
+        page.get_by_test_id("tab-knowledge").click()
+        page.get_by_role("heading", name="Knowledge", exact=True).wait_for()
         page.get_by_test_id("tab-home").click()
         card.get_by_test_id("attention-ask-help-weekly").click()
         assert card.get_by_test_id("attention-note-weekly").input_value() == "half an answer"

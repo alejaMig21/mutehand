@@ -109,7 +109,7 @@ export function blockedWords(blocked, app) {
   const names = steps.map((step) => `“${step}”`).join(', ')
   const one = steps.length === 1
   if (why === 'not_learned') return `${names} ${one ? 'is' : 'are'} not learned ${app ? `for ${app} ` : ''}yet.`
-  if (why === 'rejected') return `${names} ${one ? 'is' : 'are'} blocked. To run this flow, press “Allow again”: on Home, in “Needs your attention”, or on Apps.`
+  if (why === 'rejected') return `${names} ${one ? 'is' : 'are'} blocked. To run this flow, press “Allow again”: on Home, in “Needs your attention”, or in Knowledge.`
   if (why === 'to_revalidate') return `${app} was updated: ${names} ${one ? 'has' : 'have'} to be learned again.`
   return BLOCKED[why] ?? `It cannot run: ${spaced(why)}.`
 }

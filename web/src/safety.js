@@ -32,5 +32,5 @@ export function whyNotRunnable(summary) {
   if (!summary.rejected.length) return ''
   const names = summary.rejected.map((r) => `'${r.step}'`).join(', ')
   const one = summary.rejected.length === 1
-  return `Will not start: ${names} ${one ? 'is' : 'are'} blocked. Open Apps to see why and allow it again.`
+  return `Will not start: ${names} ${one ? 'is' : 'are'} blocked. Open Knowledge to see why and allow it again.`
 }

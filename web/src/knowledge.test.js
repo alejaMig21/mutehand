@@ -1,16 +1,42 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { noteWords, permissionWords, takeBackWords, teachMessage } from './apps.js'
+import { setAppNames } from './catalog.js'
+import { knowledgeList, knowledgeTarget, noteWords, permissionWords, stateWords, takeBackWords, teachMessage, giveWords } from './knowledge.js'
 import { relearnMessage } from './stopped.js'
 
-const row = (extra) => ({ app: 'paint.exe', private: false, steps: 3, problems: 0, permissions: 0, ...extra })
+const tech = (app, extra) => ({ app, private: false, state: 'suspect', not_confirmed: false, map: 'My knowledge', ...extra })
+const row = (name, technologies, extra) => ({ name, action: 'click', tags: [], technologies, problems: 0, ...extra })
 const stops = (steps, flows) => ({ steps, flows: flows.map((title) => ({ id: title, title })) })
 
-test('a row has a note only when something needs the person, a stopped flow first', () => {
-  assert.equal(noteWords(row(), 0), null)
-  assert.deepEqual(noteWords(row({ problems: 2 }), 0), { words: '2 need attention', tone: 'warn' })
-  assert.deepEqual(noteWords(row({ problems: 2 }), 1), { words: '1 stopped', tone: 'bad' })
-  assert.deepEqual(noteWords(row(), 3), { words: '3 stopped', tone: 'bad' })
+test('typing a program lists the steps learned for it and typing a name lists every step of that name, as the node panel does', () => {
+  setAppNames({ excel: 'Microsoft Excel' })
+  const rows = [row('Save', [tech('excel.exe'), tech('paint.exe')]), row('Open', [tech('excel.exe')]), row('Print', [tech('word.exe')]),
+    row('Draw', [tech('paint.exe')], { tags: ['mouse'] })]
+  assert.deepEqual(knowledgeList(rows, 'Excel').map((r) => r.name), ['Save', 'Open'])
+  assert.deepEqual(knowledgeList(rows, 'save').map((r) => r.name), ['Save'])
+  assert.deepEqual(knowledgeList(rows, 'MOUSE').map((r) => r.name), ['Draw'])
+  assert.deepEqual(knowledgeList(rows, '  ').map((r) => r.name), ['Save', 'Open', 'Print', 'Draw'])
+  assert.deepEqual(knowledgeList(rows, 'zzz'), [])
+  setAppNames({})
+})
+
+test('a private technology is found by its name like any other and its control is never part of what is searched', () => {
+  const rows = [row('Send message', [tech('telegram.exe', { private: true })])]
+  assert.equal(knowledgeList(rows, 'telegram').length, 1)
+  assert.equal(knowledgeList(rows, 'send').length, 1)
+})
+
+test('a row has a note only when something needs the person', () => {
+  assert.equal(noteWords(row('Save', [])), null)
+  assert.deepEqual(noteWords(row('Save', [], { problems: 1 })), { words: '1 needs attention', tone: 'warn' })
+  assert.deepEqual(noteWords(row('Save', [], { problems: 2 })), { words: '2 need attention', tone: 'warn' })
+})
+
+test('a technology says in plain words how far it can be trusted', () => {
+  assert.deepEqual(stateWords(tech('a.exe', { state: 'trusted' })), { words: 'Trusted', tone: 'ok' })
+  assert.deepEqual(stateWords(tech('a.exe', { state: 'suspect' })), { words: 'Not proven yet', tone: 'info' })
+  assert.deepEqual(stateWords(tech('a.exe', { state: 'to_revalidate' })), { words: 'Has to be learned again', tone: 'warn' })
+  assert.deepEqual(stateWords(tech('a.exe', { state: 'rejected' })), { words: 'Blocked', tone: 'bad' })
 })
 
 test('a permission is said as what it lets the apprentice do, and a private app keeps its control to itself', () => {
@@ -32,10 +58,32 @@ test('taking a permission back says which flows and steps stop working, by the d
   assert.doesNotMatch(hidden, /Ana|4471/)
 })
 
-test('taking a permission back says how to give it again in words nobody needs to have heard', () => {
+test('taking a permission back says where to give it again', () => {
   const words = takeBackWords({ stops: stops([], []) }, false)
-  assert.match(words, /ask the assistant in the chat to teach it/)
-  assert.doesNotMatch(words, /while teaching/)
+  assert.match(words, /give it again on this step/)
+})
+
+test('giving a permission says what it lets the step do without asking', () => {
+  assert.equal(giveWords({ control: 'Send', action: 'click' }, false), 'It will Press “Send” without asking you each time.')
+  assert.equal(giveWords({ control: 'h1', action: 'click' }, true), 'It will Press a control without asking you each time.')
+})
+
+test('a card on Home leads to the step it is about, or to the steps of its program when it is about several', () => {
+  assert.deepEqual(knowledgeTarget({ kind: 'relearn', app: 'excel.exe', steps: ['Save'] }), { open: 'Save' })
+  assert.deepEqual(knowledgeTarget({ kind: 'relearn', app: 'excel.exe', steps: ['Save', 'Open'] }), { filter: 'Excel' })
+  assert.deepEqual(knowledgeTarget({ kind: 'relearn', app: 'telegram.exe', steps: [], private: true }), { filter: 'Telegram' })
+  assert.deepEqual(knowledgeTarget({ kind: 'rejected', app: 'excel.exe', step: 'Save' }), { open: 'Save' })
+  const stopped = { kind: 'stopped', app: 'mail.exe', step: 'Send it', reason: 'no_consent', rejected_by_person: [] }
+  assert.deepEqual(knowledgeTarget(stopped), { open: 'Send it' }) // the permission it is waiting for
+  assert.deepEqual(knowledgeTarget({ ...stopped, step: null, private: true }), { filter: 'Mail' })
+  assert.deepEqual(knowledgeTarget({ ...stopped, reason: 'rejected', rejected_by_person: [{ app: 'mail.exe', step: 'h1' }] }), { open: 'Send it' })
+  assert.deepEqual(knowledgeTarget({ ...stopped, step: null, reason: 'x', rejected_by_person: [{ app: 'mail.exe', step: 'h1' }] }), { open: 'h1' })
+})
+
+test('a card that is not about a step or a permission leads nowhere', () => {
+  assert.equal(knowledgeTarget({ kind: 'setup', id: 'x' }), null)
+  assert.equal(knowledgeTarget({ kind: 'notice', id: 'x' }), null)
+  assert.equal(knowledgeTarget({ kind: 'stopped', app: 'mail.exe', step: 'Open', reason: 'control_not_found', rejected_by_person: [] }), null)
 })
 
 test('the messages to send name the app and never start anything', () => {

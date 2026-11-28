@@ -63,12 +63,12 @@ def says(page, flow_id, words):
     row(page, flow_id).filter(has_text=re.compile(words)).wait_for()
 
 
-def test_home_is_the_first_screen_and_apps_is_the_only_other_place(tmp_path):
+def test_home_is_the_first_screen_and_knowledge_is_the_only_other_place(tmp_path):
     put_flows(tmp_path)
     with home(tmp_path) as (page, _):
         page.get_by_role("heading", name="Your flows").wait_for()
         assert page.title() == "Home · Mutehand"
-        for tab, title in (("apps", "Apps"), ("home", "Home")):
+        for tab, title in (("knowledge", "Knowledge"), ("home", "Home")):
             page.get_by_test_id(f"tab-{tab}").click()
             page.wait_for_function("(t) => document.title.startsWith(t)", arg=title)
             assert page.get_by_test_id(f"tab-{tab}").get_attribute("aria-current") == "page"
@@ -239,7 +239,7 @@ def unreadable(db):
     (not_learned, "“print-it” is not learned for Paint yet."),
     (learned_for_another_app, "“open-menu” is not learned for Word yet."),
     (never_learned_at_all, "“print-it” is not learned yet."),
-    (rejected, "“save-file” is blocked. To run this flow, press “Allow again”: on Home, in “Needs your attention”, or on Apps."),
+    (rejected, "“save-file” is blocked. To run this flow, press “Allow again”: on Home, in “Needs your attention”, or in Knowledge."),
     (app_updated, "Paint was updated: “open-menu” has to be learned again."),
     (an_expression, "It uses an expression, which cannot run yet."),
     (unreadable, "It cannot be read."),
@@ -489,7 +489,7 @@ def test_a_run_stays_followed_across_screens_and_a_reload(tmp_path):
         page.get_by_test_id("open-flow-morning").click()
         page.get_by_test_id("stop").wait_for()  # the flow screen follows the same run
         page.get_by_test_id("back-home").click()
-        page.get_by_test_id("tab-apps").click()
+        page.get_by_test_id("tab-knowledge").click()
         page.get_by_test_id("tab-home").click()
         run_button(page, "morning").filter(has_text="Stop").wait_for()
         page.reload()
@@ -632,7 +632,7 @@ def test_home_works_with_the_keyboard_alone(tmp_path):
         page.wait_for_function("() => document.activeElement !== document.body")
         page.get_by_test_id("back-home").press("Enter")  # a flow never saved has no row
         page.wait_for_function("() => document.activeElement.dataset.testid === 'new-flow'")
-        page.get_by_test_id("tab-apps").click()
+        page.get_by_test_id("tab-knowledge").click()
         page.get_by_test_id("tab-home").click()
         says(page, "morning", "You stopped it")
         assert page.evaluate(FOCUSED) == "tab-home"  # choosing a screen leaves the focus on its tab

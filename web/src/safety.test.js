@@ -24,7 +24,7 @@ test('every mark says its words as well as its icon, and a clean flow says nothi
 
 test('a flow with a rejected step says which one will not let it start', () => {
   assert.equal(whyNotRunnable({ rejected: [], missing: [] }), '')
-  assert.match(whyNotRunnable({ rejected: [{ id: 'c', step: 'Old' }], missing: [] }), /'Old' is blocked\. Open Apps/)
+  assert.match(whyNotRunnable({ rejected: [{ id: 'c', step: 'Old' }], missing: [] }), /'Old' is blocked\. Open Knowledge/)
   assert.match(whyNotRunnable({ rejected: [{ id: 'c', step: 'Old' }, { id: 'd', step: 'Odd' }], missing: [] }), /'Old', 'Odd' are blocked/)
 })
 

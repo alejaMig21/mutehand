@@ -741,7 +741,7 @@ function EditorScreen({ ref, active, onOpen, onBack, onUnsaved, following, tried
         {blocked && (
           <div className="notice" role="status">
             <span data-testid="cannot-start">{blocked}</span>
-            {safety.rejected.length > 0 && <button className="small" onClick={() => onOpen('apps')}>Open Apps</button>}
+            {safety.rejected.length > 0 && <button className="small" onClick={() => onOpen({ open: safety.rejected[0].step })}>Open Knowledge</button>}
           </div>
         )}
         {outcome && (

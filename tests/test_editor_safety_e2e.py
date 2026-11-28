@@ -106,10 +106,10 @@ def test_every_button_on_every_screen_can_be_read(app):
     page.get_by_test_id("tab-home").click()
     page.get_by_test_id("attention").wait_for()
     look("home")
-    page.get_by_test_id("tab-apps").click()
-    page.get_by_test_id("app-row-paint.exe").click()
-    page.get_by_test_id("app-card-paint.exe").get_by_test_id("app-permission-Send-click").wait_for()
-    look("apps")
+    page.get_by_test_id("tab-knowledge").click()
+    page.get_by_test_id("step-row-save-file").click()
+    page.get_by_test_id("step-card-save-file").get_by_test_id("permission-paint.exe-Send-click").wait_for()
+    look("knowledge")
 
     assert unreadable == {}
 
@@ -200,7 +200,7 @@ def test_a_run_that_cannot_start_says_why_and_where_to_go(app):
     assert "not on the screen" in reason.inner_text() and "control_not_found" not in reason.inner_text()
 
 
-def test_the_flow_screen_notices_what_was_changed_in_apps(app):
+def test_the_flow_screen_notices_what_was_changed_in_knowledge(app):
     page, folder, _ = app
     reject_step(folder / "user.db", "paint.exe", "save-file")  # another window, or the tutor, did it
     page.get_by_test_id("tab-home").click()
@@ -208,10 +208,9 @@ def test_the_flow_screen_notices_what_was_changed_in_apps(app):
     page.get_by_test_id("node-n2").filter(has_text="Blocked").wait_for()
     assert page.get_by_test_id("run").is_disabled()
 
-    page.get_by_role("button", name="Open Apps").click()  # the notice says where to go
-    page.get_by_test_id("app-row-paint.exe").click()
-    page.get_by_test_id("app-allow-again-save-file").click()
-    page.get_by_test_id("app-problem-save-file").wait_for(state="detached")
+    page.get_by_role("button", name="Open Knowledge").click()  # the notice says where to go: the blocked step
+    page.get_by_test_id("allow-again-paint.exe").click()
+    page.get_by_test_id("blocked-paint.exe").wait_for(state="detached")
     page.get_by_test_id("tab-home").click()
     page.get_by_test_id("open-flow-morning").click()
 
@@ -220,18 +219,19 @@ def test_the_flow_screen_notices_what_was_changed_in_apps(app):
     assert page.get_by_test_id("run").is_enabled()
 
 
-def test_allowing_an_action_far_down_an_app_keeps_the_place_and_says_so_in_view(app):
+def test_allowing_a_step_far_down_the_list_keeps_the_place_and_says_so_in_view(app):
     page, folder, _ = app
     for number in range(30):
         save_step(folder / "user.db", step(f"step-{number:02}", "Alpha"))
     reject_step(folder / "user.db", "paint.exe", "step-29")
-    page.get_by_test_id("tab-apps").click()
-    page.get_by_test_id("app-row-paint.exe").click()
-    allow = page.get_by_test_id("app-allow-again-step-29")
+    page.get_by_test_id("tab-knowledge").click()
+    page.get_by_test_id("knowledge-search").fill("step-29")
+    page.get_by_test_id("step-row-step-29").click()
+    allow = page.get_by_test_id("allow-again-paint.exe")
     allow.scroll_into_view_if_needed()
 
     allow.click()
-    page.get_by_test_id("app-problem-step-29").wait_for(state="detached")
+    page.get_by_test_id("blocked-paint.exe").wait_for(state="detached")
     said = page.get_by_test_id("announce")
     said.filter(has_text="is allowed again").wait_for()
     page.wait_for_timeout(300)
@@ -242,14 +242,14 @@ def test_allowing_an_action_far_down_an_app_keeps_the_place_and_says_so_in_view(
 
 def test_a_screen_that_could_not_load_never_claims_there_is_nothing(app):
     page, _, _ = app
-    page.route(re.compile(r"/api/apps"), lambda route: route.abort())
-    page.get_by_test_id("tab-apps").click()
+    page.route(re.compile(r"/api/knowledge"), lambda route: route.abort())
+    page.get_by_test_id("tab-knowledge").click()
     page.get_by_test_id("load-error").wait_for()
-    assert page.get_by_test_id("apps-empty").count() == 0
+    assert page.get_by_test_id("knowledge-empty").count() == 0
 
-    page.unroute(re.compile(r"/api/apps"))
+    page.unroute(re.compile(r"/api/knowledge"))
     page.get_by_test_id("retry").click()
-    page.get_by_test_id("app-row-paint.exe").wait_for()
+    page.get_by_test_id("step-row-open-menu").wait_for()
 
 
 def test_a_flow_is_built_and_its_node_opened_with_the_keyboard_alone(app):
@@ -289,7 +289,7 @@ def test_at_double_zoom_the_main_actions_stay_on_screen_and_the_canvas_is_not_co
     page.get_by_test_id("search").wait_for()
     assert page.locator(".canvas").bounding_box()["height"] >= 220  # the nodes to add go under it, not over it
     page.get_by_test_id("app-more-toggle").click()
-    for test_id in ("undo", "run", "tab-apps", "quit"):
+    for test_id in ("undo", "run", "tab-knowledge", "quit"):
         rect = page.get_by_test_id(test_id).bounding_box()
         assert rect["x"] >= 0 and rect["x"] + rect["width"] <= 683, test_id
     assert page.evaluate("() => document.querySelector('main').scrollWidth <= 683")
@@ -322,10 +322,10 @@ def test_history_and_apps_speak_plain_words(app):
     assert "Close dialog" in text and "not on the screen" in text
     assert not re.search(r"control_not_found|no_change|\bn[12]\b|T\d\d:", text)
 
-    page.get_by_test_id("tab-apps").click()
-    page.wait_for_function("() => document.title.startsWith('Apps')")
-    page.get_by_test_id("app-row-paint.exe").click()
-    words = page.get_by_test_id("app-card-paint.exe").inner_text()
+    page.get_by_test_id("tab-knowledge").click()
+    page.wait_for_function("() => document.title.startsWith('Knowledge')")
+    page.get_by_test_id("step-row-open-menu").click()
+    words = page.get_by_test_id("step-card-open-menu").inner_text()
     assert "Trusted" not in words and "On trial" not in words  # how far an action is trusted is never a label
 
 
@@ -428,19 +428,21 @@ def test_at_double_zoom_the_node_window_stacks_without_covering_its_own_controls
     assert settings["y"] + settings["height"] <= out["y"] <= out["y"] + out["height"] <= footer["y"]
 
 
-def test_an_app_says_why_an_action_is_blocked_and_what_allowing_it_again_does(app):
+def test_a_step_says_why_it_is_blocked_and_what_allowing_it_again_does(app):
     page, folder, _ = app
     teach = Flow(id="teach", nodes=[Node("n1", "Menu opens")])
     save_flow_paint(folder / "user.db", teach)
     run_flow(teach, desktop=FakeDesktop(controls=[button("Alpha")]), user_db=_taught(folder, "Menu opens"))
     reject_step(folder / "user.db", "paint.exe", "save-file")
-    page.get_by_test_id("tab-apps").click()
-    page.get_by_test_id("app-row-paint.exe").click()
-
-    failed = page.get_by_test_id("app-problem-Menu opens").inner_text()
-    assert "is blocked" in failed and "something new appeared" in failed and "nothing changed on screen" in failed
-    assert "You blocked it" in page.get_by_test_id("app-problem-save-file").inner_text()
-    assert page.get_by_test_id("app-problem-open-menu").count() == 0  # only a blocked action needs a reason
+    page.get_by_test_id("tab-knowledge").click()
+    page.get_by_test_id("step-row-Menu opens").click()
+    failed = page.get_by_test_id("step-card-Menu opens").get_by_test_id("blocked-paint.exe").inner_text()
+    assert "Blocked" in failed and "something new appeared" in failed and "nothing changed on screen" in failed
+    page.get_by_test_id("step-row-save-file").click()
+    assert "You blocked it" in page.get_by_test_id("step-card-save-file").get_by_test_id("blocked-paint.exe").inner_text()
+    page.get_by_test_id("step-row-open-menu").click()
+    page.get_by_test_id("step-card-open-menu").get_by_test_id("tech-paint.exe").wait_for()
+    assert page.get_by_test_id("step-card-open-menu").get_by_test_id("blocked-paint.exe").count() == 0  # only a blocked step needs a reason
 
     page.get_by_test_id("tab-home").click()
     page.get_by_test_id("more-teach").click()
@@ -480,7 +482,7 @@ def test_a_notice_appearing_does_not_move_what_is_under_the_pointer(app):
 def test_where_the_person_was_survives_a_reload(app):
     page, folder, _ = app
     open_flow(page, "morning")
-    page.get_by_test_id("tab-apps").click()
+    page.get_by_test_id("tab-knowledge").click()
     page.get_by_test_id("tab-home").click()
 
     page.get_by_test_id("open-flow-morning").click()

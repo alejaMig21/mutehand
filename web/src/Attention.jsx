@@ -3,6 +3,7 @@ import { api, encode } from './api.js'
 import { appLabel } from './catalog.js'
 import ChatMessage from './ChatMessage.jsx'
 import { Icon } from './icons.jsx'
+import { knowledgeTarget } from './knowledge.js'
 import { helpMessage, rejectedWords, relearnWords, stoppedWords, titles, triedResult } from './stopped.js'
 
 // Trying again, shared by Home and the flow screen so that a try started on one is reported on both. `tries` holds, by
@@ -163,7 +164,7 @@ function Card({ id, title, detail, hint, children, below, done }) {
 }
 
 // The message to send is folded behind a button: the card stays short.
-function Relearn({ item }) {
+function Relearn({ item, onKnowledge }) {
   const says = relearnWords(item)
   const [shown, setShown] = useState(false)
   return (
@@ -172,11 +173,12 @@ function Relearn({ item }) {
       <button data-testid={`attention-message-relearn-${item.app}`} aria-expanded={shown} onClick={() => setShown(!shown)}>
         <Icon name="chat" size={20} /> {shown ? 'Hide the message' : 'Show the message to send'}
       </button>
+      <InKnowledge item={item} id={`relearn-${item.app}`} onKnowledge={onKnowledge} />
     </Card>
   )
 }
 
-function Rejected({ item, onAllowed }) {
+function Rejected({ item, onAllowed, onKnowledge }) {
   const says = rejectedWords(item)
   const [problem, setProblem] = useState('')
   const [allowing, setAllowing] = useState(false)
@@ -197,8 +199,19 @@ function Rejected({ item, onAllowed }) {
     <Card id={`rejected-${id}`} title={says.title} detail={says.detail}>
       <button className="primary" data-testid={`attention-allow-again-${id}`} aria-disabled={allowing || undefined}
         aria-label={`Allow again: ${item.private ? appLabel(item.app) : item.step}`} onClick={allow}>Allow again</button>
+      <InKnowledge item={item} id={`rejected-${id}`} onKnowledge={onKnowledge} />
       {problem && <p className="stopped-problem" role="alert">{problem}</p>}
     </Card>
+  )
+}
+
+// The way from a card to the step it is about, or the steps of its program, in Knowledge.
+function InKnowledge({ item, id, onKnowledge }) {
+  const to = knowledgeTarget(item)
+  return to && (
+    <button data-testid={`attention-knowledge-${id}`} onClick={() => onKnowledge(to)}>
+      <Icon name="arrow" size={20} /> {to.open ? 'See the step' : 'See its steps'}
+    </button>
   )
 }
 
@@ -229,7 +242,7 @@ const rejectedKey =(item) => `rejected-${item.app}-${item.step}`
 //
 // A try again answers the same way: its answer stands in the card, or where the card was once the flow no longer needs
 // the person, until it is hidden. `tries` and `hide` are the ones `useTryAgain` gives.
-export function Attention({ items: asked, tries, hide, tryAgain, onChanged, running }) {
+export function Attention({ items: asked, tries, hide, tryAgain, onChanged, running, onKnowledge }) {
   const [kept, setKept] = useState({}) // key -> {item, at, words}
   // a notice is dismissed on the program's side the moment it is shown; it stays on screen until the person presses Got it
   const [told, setTold] = useState({})
@@ -266,8 +279,8 @@ export function Attention({ items: asked, tries, hide, tryAgain, onChanged, runn
           }
           if (item.kind === 'notice') return <Notice key={`notice-${item.id}`} item={item}
             onDismissed={() => { setTold(({ [item.id]: _gone, ...rest }) => rest); onChanged() }} />
-          if (item.kind === 'relearn') return <Relearn key={`relearn-${item.app}`} item={item} />
-          if (item.kind === 'rejected') return <Rejected key={rejectedKey(item)} item={item} onAllowed={allowed(item, at)} />
+          if (item.kind === 'relearn') return <Relearn key={`relearn-${item.app}`} item={item} onKnowledge={onKnowledge} />
+          if (item.kind === 'rejected') return <Rejected key={rejectedKey(item)} item={item} onAllowed={allowed(item, at)} onKnowledge={onKnowledge} />
           if (item.kind === 'setup') return <Setup key={`setup-${item.id}`} item={item} />
           const says = stoppedWords(item)
           return (
@@ -276,6 +289,7 @@ export function Attention({ items: asked, tries, hide, tryAgain, onChanged, runn
               <StoppedActions item={item} prefix="attention" suffix={`-${item.flow}`} onChanged={onChanged}
                 trying={running(item.flow) || Boolean(tries[item.flow] && !tries[item.flow].result)}
                 onTry={(one) => { placed.current[one.flow] = at; tryAgain(one) }} />
+              <InKnowledge item={item} id={item.flow} onKnowledge={onKnowledge} />
             </Card>
           )
         })}

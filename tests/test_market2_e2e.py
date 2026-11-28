@@ -4,7 +4,7 @@ Each defect is fixed once and kept fixed. Driven in the built editor. Opt-in: `p
 import re
 
 import pytest
-from test_apps_e2e import app_row, apps_screen
+from knowledge_pages import knowledge_screen, open_step, step_row
 from test_flow_more_e2e import more, served
 from test_home_e2e import home, put_flow, put_flows, row, run_button, says
 from test_stopped_e2e import card, stopped, try_again
@@ -39,7 +39,7 @@ def reread(page, endpoint):
 def test_the_more_menu_closes_when_a_tab_is_chosen_escape_is_pressed_or_the_page_is_clicked(tmp_path, how):
     put_flows(tmp_path)
     with home(tmp_path) as (page, _):
-        page.get_by_test_id("tab-apps").click()
+        page.get_by_test_id("tab-knowledge").click()
         page.get_by_test_id("app-more-toggle").click()
         assert more_menu(page).evaluate("(d) => d.open")
         if how == "tab":
@@ -79,10 +79,10 @@ def test_the_three_stages_are_plain_words_that_are_not_tappable(tmp_path):
         assert stages.locator("button, a, [role=button], [tabindex]").count() == 0
 
 
-def test_the_teach_card_on_apps_is_one_clear_message_not_a_switched_off_node(tmp_path):
+def test_the_teach_card_on_knowledge_is_one_clear_message_not_a_switched_off_node(tmp_path):
     with home(tmp_path) as (page, _):
-        page.get_by_test_id("tab-apps").click()
-        empty = page.get_by_test_id("apps-empty")
+        page.get_by_test_id("tab-knowledge").click()
+        empty = page.get_by_test_id("knowledge-empty")
         empty.wait_for()
         assert empty.evaluate("(e) => getComputedStyle(e).color") == INK
         assert empty.evaluate("(e) => getComputedStyle(e).borderTopStyle") == "none"
@@ -118,17 +118,20 @@ def test_when_the_browser_refuses_to_copy_the_message_is_selected_and_the_words_
 
 # --- 4: the search example finds something ---------------------------------------------------------------------------
 
-def test_the_example_in_the_search_node_finds_a_program_that_has_a_save_action(tmp_path):
+def test_the_example_in_the_filter_of_knowledge_finds_a_step(tmp_path):
     save_step(tmp_path / "user.db", step("Save", "Alpha", app="excel.exe"))
     save_step(tmp_path / "user.db", step("Print", "Alpha", app="word.exe"))
     with home(tmp_path) as (page, _):
-        apps_screen(page)
-        field = page.get_by_test_id("apps-search")
-        field.fill(field.get_attribute("placeholder").removeprefix("for example: "))
-        page.get_by_test_id("apps-search-go").click()
-        app_row(page, "excel.exe").wait_for()
-        assert page.get_by_test_id("apps-none").count() == 0
-        assert app_row(page, "word.exe").count() == 0
+        knowledge_screen(page)
+        field = page.get_by_test_id("knowledge-search")
+        example = field.get_attribute("placeholder").removeprefix("for example: ")
+        field.fill(example.split(",")[0])  # "Save, or Excel": both examples find something
+        step_row(page, "Save").wait_for()
+        assert page.get_by_test_id("knowledge-none").count() == 0
+        assert step_row(page, "Print").count() == 0
+        field.fill(example.split("or ")[1])
+        step_row(page, "Save").wait_for()
+        assert step_row(page, "Print").count() == 0
 
 
 # --- 5: one honest line after Run now ---------------------------------------------------------------------------------
@@ -176,28 +179,27 @@ def test_take_back_does_not_talk_about_teaching_in_a_chat_in_words_nobody_heard(
     save_step(db, step("Send", "Alpha", app="mail.exe"))
     grant_consent(db, "mail.exe", "Send", "click")
     with home(tmp_path) as (page, _):
-        apps_screen(page)
-        app_row(page, "mail.exe").click()
+        knowledge_screen(page)
+        open_step(page, "Send")
         page.get_by_role("button", name="Take back").click()
         words = page.get_by_test_id("take-back-ask").inner_text()
         assert "while teaching" not in words and "chat" in words
 
 
-def test_the_programs_keep_their_order_after_something_is_fixed(tmp_path):
+def test_the_steps_keep_their_order_after_something_is_fixed(tmp_path):
     db = tmp_path / "user.db"
-    for app in ("alpha.exe", "beta.exe", "zeta.exe"):
-        save_step(db, step("Open", "Alpha", app=app))
-    reject_step(db, "zeta.exe", "Open")
-    order = "() => [...document.querySelectorAll('[data-testid^=app-row-]')].map((e) => e.dataset.testid)"
+    for name in ("Open", "Print", "Zoom"):
+        save_step(db, step(name, "Alpha"))
+    reject_step(db, "paint.exe", "Zoom")
+    order = "() => [...document.querySelectorAll('[data-testid^=step-row-]')].map((e) => e.dataset.testid)"
     with home(tmp_path) as (page, _):
-        apps_screen(page)
-        app_row(page, "zeta.exe").wait_for()
+        knowledge_screen(page)
+        step_row(page, "Zoom").wait_for()
         first = page.evaluate(order)
-        assert first[0] == "app-row-zeta.exe"
-        app_row(page, "zeta.exe").click()
+        open_step(page, "Zoom")
         page.get_by_role("button", name="Allow again").click()
-        page.get_by_test_id("app-allowed-Open").wait_for()
-        reread(page, "/api/apps")
+        page.get_by_test_id("allowed-paint.exe").wait_for()
+        reread(page, "/api/knowledge")
         assert page.evaluate(order) == first
 
 
