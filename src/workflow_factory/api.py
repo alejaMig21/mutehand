@@ -57,7 +57,18 @@ from workflow_factory.flows import (
 )
 from workflow_factory.knowledge import duplicate_flow
 from workflow_factory.knowledge_screen import knowledge_detail, knowledge_rows
-from workflow_factory.maps import holders
+from workflow_factory.maps import (
+    DEFAULT,
+    copy_map,
+    create_named_map,
+    holders,
+    list_maps,
+    move_map,
+    named_map,
+    set_enabled,
+    set_receiving,
+    step_count,
+)
 from workflow_factory.nodedata import present, single_node_flow, snapshot
 from workflow_factory.paths import default_user_db
 from workflow_factory.queue import (
@@ -318,6 +329,35 @@ class ApiServer:
             set_title(self.user_db, flow_id, body["title"])
             return 200, self._flow_view(flow)
 
+    def _map_view(self, m) -> dict:
+        return {"id": m.id, "name": m.name, "origin": m.origin, "enabled": m.enabled, "receiving": m.receiving,
+                "steps": step_count(m)}
+
+    def _maps_view(self) -> list[dict]:
+        """The default map first, then the person's maps from the top layer down: the one that wins is first."""
+        maps = list_maps(self.user_db)
+        return [self._map_view(m) for m in sorted(maps, key=lambda m: m.origin != DEFAULT)]
+
+    def _change_map(self, map_id: str, change: str, body: dict) -> tuple[int, object]:
+        with self._save_lock:
+            try:
+                found = named_map(self.user_db, map_id)
+            except KeyError:
+                return 404, {"error": "no such map"}
+            if change == "copy":
+                return 201, self._map_view(copy_map(self.user_db, map_id, str(body.get("name") or "")))
+            if change == "enabled":
+                if not isinstance(body.get("enabled"), bool):
+                    raise ValueError("Say whether the map is on or off.")
+                set_enabled(self.user_db, map_id, body["enabled"])
+            elif change == "receiving":
+                if not found.enabled and found.origin != DEFAULT:
+                    raise ValueError(f"'{found.name}' is off. Switch it on first, then choose it.")
+                set_receiving(self.user_db, map_id)
+            else:
+                move_map(self.user_db, map_id, str(body.get("direction")))
+            return 200, self._maps_view()
+
     def _schedule_extra(self) -> list[str]:
         return ["--user-db", str(self.user_db)] if self.user_db != default_user_db() else []
 
@@ -570,6 +610,14 @@ class ApiServer:
                 if step_match and method == "GET":
                     one = knowledge_detail(api.user_db, api.factory_db, urllib.parse.unquote(step_match[1]))
                     return self._send(200, one) if one else self._send(404, {"error": "no such step"})
+                if path == "/api/maps" and method in ("GET", "POST"):
+                    if method == "GET":
+                        return self._send(200, api._maps_view())
+                    with api._save_lock:
+                        return self._send(201, api._map_view(create_named_map(api.user_db, str(self._body().get("name") or ""))))
+                map_match = re.fullmatch(r"/api/maps/([\w.-]+)/(enabled|receiving|move|copy)", path)
+                if map_match and method == "POST":
+                    return self._send(*api._change_map(map_match[1], map_match[2], self._body()))
                 private_match = re.fullmatch(r"/api/technologies/([^/]+)/private", path)
                 if private_match and method == "POST":  # one way: a technology can only be made more private
                     app = urllib.parse.unquote(private_match[1])

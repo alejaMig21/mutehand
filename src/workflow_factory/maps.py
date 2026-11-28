@@ -223,3 +223,78 @@ def set_receiving(user_db: Path, map_id: str) -> None:
 def writable_files(user_db: Path) -> list[Path]:
     """The files of the person's maps (not the default one) that exist: where a change to every copy of a step goes."""
     return [m.path for m in list_maps(user_db) if m.origin != DEFAULT and m.path.exists()]
+
+
+MAX_NAME = 60
+
+
+def step_count(m: Map) -> int:
+    """How many steps a map holds: a step is one name, however many technologies it is learned for."""
+    db = read_only(m.path)
+    if db is None:
+        return 0
+    with closing(db):
+        try:
+            return db.execute("SELECT COUNT(DISTINCT name) FROM steps").fetchone()[0]
+        except sqlite3.OperationalError:
+            return 0
+
+
+def _free_name(user_db: Path, wanted: str, fallback: str) -> str:
+    """The name a person typed, checked: not too long and not in use. Blank gets `fallback`, numbered when in use."""
+    taken = {m.name.casefold() for m in list_maps(user_db)}
+    name = " ".join((wanted or "").split())
+    if len(name) > MAX_NAME:
+        raise ValueError(f"That name is too long: use {MAX_NAME} letters or fewer.")
+    if name:
+        if name.casefold() in taken:
+            raise ValueError(f"You already have a map called '{name}'. Choose another name.")
+        return name
+    n, name = 1, fallback
+    while name.casefold() in taken:
+        n += 1
+        name = f"{fallback} {n}"
+    return name
+
+
+def named_map(user_db: Path, map_id: str) -> Map:
+    """The map with this identifier. KeyError when there is none."""
+    found = next((m for m in list_maps(user_db) if m.id == map_id), None)
+    if found is None:
+        raise KeyError(map_id)
+    return found
+
+
+def create_named_map(user_db: Path, name: str) -> Map:
+    """A new empty map of the person's, named as they typed it (checked) or numbered when they typed nothing."""
+    return create_map(user_db, _free_name(user_db, name, "New map"))
+
+
+def copy_map(user_db: Path, map_id: str, name: str = "") -> Map:
+    """A new map of the person's, on top, holding what the source holds; it becomes the one that receives lessons.
+    The source is only read, so the default map can be copied."""
+    source = named_map(user_db, map_id)
+    made = create_map(user_db, _free_name(user_db, name, f"{source.name} copy"))
+    origin = read_only(source.path)
+    if origin is not None:
+        with closing(origin), closing(sqlite3.connect(made.path)) as target:
+            origin.backup(target)
+    set_receiving(user_db, made.id)
+    return named_map(user_db, made.id)
+
+
+def move_map(user_db: Path, map_id: str, direction: str) -> None:
+    """Swap a map of the person's with its neighbour in the stack. The default map stays at the bottom."""
+    if direction not in ("up", "down"):
+        raise ValueError("Move a map up or down.")
+    found = named_map(user_db, map_id)
+    if found.origin == DEFAULT:
+        raise ValueError("The default map always stays at the bottom: your maps win over it.")
+    ours = [m for m in list_maps(user_db) if m.origin != DEFAULT]  # top layer first
+    at = ours.index(found)
+    other = at - 1 if direction == "up" else at + 1
+    if not 0 <= other < len(ours):
+        raise ValueError(f"'{found.name}' is already the {'top' if direction == 'up' else 'lowest'} of your maps.")
+    with closing(sqlite3.connect(user_db)) as db, db:
+        db.execute("UPDATE maps SET position = CASE id WHEN ? THEN ? WHEN ? THEN ? END WHERE id IN (?, ?)",
+                   (found.id, ours[other].position, ours[other].id, found.position, found.id, ours[other].id))
