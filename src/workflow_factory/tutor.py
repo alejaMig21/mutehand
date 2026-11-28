@@ -19,6 +19,7 @@ from pathlib import Path
 from workflow_factory.consent import Consent, effective_sensitivity, grant_consent, is_permitted, scope_of
 from workflow_factory.desktop import Desktop, plain_app
 from workflow_factory.flow import TEXT_ACTIONS, effect_of, select
+from workflow_factory.maps import NoReceivingMap, receiving_map
 from workflow_factory.queue import answer_doubt, list_doubts
 from workflow_factory.steps import (
     Locator,
@@ -106,13 +107,13 @@ def step_context(user_db: Path, steps: list[Step], private: frozenset[str] | Non
     return {name: {**entry, "technologies": sorted(entry["technologies"])} for name, entry in context.items()}
 
 
-def known_steps(user_db: Path, factory_db: Path | None, technology: str | None = None, tag: str | None = None,
+def known_steps(user_db: Path, technology: str | None = None, tag: str | None = None,
                 query: str | None = None) -> list[dict]:
     """What the apprentice knows, one entry per step name: name, action, pattern tags, technologies and state (trusted
     if any technology's step is). The filters combine: a technology it has a locator for, a pattern or technology tag,
     and the search rule on name and tags. A private technology's steps are only counted, in a last {"private", "count"}
     entry, and only when no tag or text is asked for (they have none to match)."""
-    steps = list_steps(user_db, factory_db, light=True)
+    steps = list_steps(user_db, light=True)
     private = private_apps(user_db)
     context, reports = step_context(user_db, steps, private), step_reports(user_db, steps)
     wanted = plain_app(technology) if technology else None
@@ -175,7 +176,7 @@ def study_status(user_db: Path, app: str) -> dict:
             "SELECT name, role, control_name, automation_id FROM study_order WHERE app = ?"
             " ORDER BY position", (app,)).fetchall()
     def done(row) -> bool:  # a step on the same control that is still trusted for this app version
-        step = find_step(user_db, None, app, row[0])
+        step = find_step(user_db, app, row[0])
         return (
             step is not None
             and step.status != Status.TO_REVALIDATE
@@ -205,7 +206,7 @@ def _consent_required(category: Sensitivity, scope: Consent) -> dict:
 def technology_in(user_db: Path, name: str, taught_on: str, product: str = "") -> str | None:
     """The technology a step name gives away, as written in the name, or None. Technologies are the apps of every step
     known, the one being taught and the product names seen; a word counts whole, with or without `.exe`."""
-    known = {plain_app(step.app) for step in list_steps(user_db, None, light=True)} | {plain_app(taught_on)}
+    known = {plain_app(step.app) for step in list_steps(user_db, light=True)} | {plain_app(taught_on)}
     terms = known | {n.casefold() for n in app_names(user_db).values()} | ({product.casefold()} if product else set())
     for term in sorted(terms - {""}, key=len, reverse=True):
         if found := re.search(rf"(?<![^\W_]){re.escape(term)}(?:\.exe)?(?![^\W_])", name, re.IGNORECASE):
@@ -218,13 +219,18 @@ def teach_step(
     sensitive: Sensitivity | None = None, secret_ref: str | None = None, tags: list[str] | None = None,
 ) -> dict:
     """Perform the action once, measure its effect and save the step at once (autosave). A step is named by what it
-    does: its name is refused if it carries a technology. `tags` are pattern tags, merged into the step's by name."""
+    does: its name is refused if it carries a technology. `tags` are pattern tags, merged into the step's by name. It goes
+    into the receiving map, and with none to take it nothing is done at all."""
+    try:
+        receiving_map(user_db)
+    except NoReceivingMap as refusal:
+        return {"status": "no_receiving_map", "message": str(refusal)}
     key = desktop.app_key()
     if given := technology_in(user_db, name, key.process, key.name.strip().removesuffix(".exe")):
         return {"status": "name_has_technology", "message": (
             f"A step name must say what it does and must not contain a technology name or a program's process name "
             f"({given!r} is one). Name the step by its action, for example 'Save', and teach it again.")}
-    elsewhere = [s for s in list_steps(user_db, None, light=True)  # the action kind belongs to the step as a whole
+    elsewhere = [s for s in list_steps(user_db, light=True)  # the action kind belongs to the step as a whole
                  if s.name == name and plain_app(s.app) != plain_app(key.process) and s.action != action]
     if elsewhere:
         return {"status": "action_differs", "message": (

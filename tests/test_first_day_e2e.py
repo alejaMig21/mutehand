@@ -5,6 +5,7 @@ from test_editor_safety_e2e import CONTRAST
 from test_home_e2e import BUTTONS, FOCUSED, NO_SIDEWAYS_SCROLL, at_home, home, on_the_flow_screen, put_flow, tab_to
 
 from workflow_factory import save_step
+from workflow_factory.steps import write_step
 
 from fake_desktop import step
 
@@ -71,7 +72,7 @@ def test_with_actions_learned_and_no_flow_new_flow_is_the_main_button(tmp_path):
 
 
 def test_an_action_of_the_factory_counts_as_learned(tmp_path):
-    save_step(tmp_path / "factory.db", step("open-menu", "Alpha", origin="factory"))
+    write_step(tmp_path / "factory.db", step("open-menu", "Alpha", origin="factory"))
     with home(tmp_path) as (page, _):
         page.get_by_test_id("new-flow").wait_for()
         assert page.get_by_test_id("first-day").count() == 0

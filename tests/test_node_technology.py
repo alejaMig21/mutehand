@@ -73,7 +73,7 @@ def test_missing_locators_names_node_step_and_technology(tmp_path):
                        Node(id="b", step="save", technology="word.exe"),
                        Node(id="c", step="open", technology="excel.exe")])
 
-    assert missing_locators(flow, db, None) == [("b", "save", "word.exe"), ("c", "open", "excel.exe")]
+    assert missing_locators(flow, db) == [("b", "save", "word.exe"), ("c", "open", "excel.exe")]
 
 
 def test_consent_is_asked_per_technology(tmp_path):

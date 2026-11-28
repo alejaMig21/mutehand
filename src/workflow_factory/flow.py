@@ -457,8 +457,8 @@ class _Site:
 class _Run:
     """One call of run_flow: everything a node needs, so helpers stay short."""
 
-    def __init__(self, flow, sites, default, clock, user_db, factory_db, state, progress=None):
-        self.flow, self.user_db, self.factory_db, self.state = flow, user_db, factory_db, state
+    def __init__(self, flow, sites, default, clock, user_db, state, progress=None):
+        self.flow, self.user_db, self.state = flow, user_db, state
         self.sites, self.default = sites, default  # technology -> its _Site; what a node without a technology acts on
         self.desktop = clock  # the clock and the sleeps of the run
         self.progress = progress or (lambda node_id, status: None)  # live per-node status for the editor
@@ -484,7 +484,7 @@ class _Run:
     def attempt(self, node: Node):
         """One replay of the node's step: (blocked reason or None, effect, step)."""
         site = self.site_of(node)
-        step = site and find_step(self.user_db, self.factory_db, site.tech, node.step)
+        step = site and find_step(self.user_db, site.tech, node.step)
         if step is None:  # a flow naming a step nobody taught: a doubt, not a crash
             return "step_missing", None, None
         lock = PHYSICAL_INPUT if node.exclusive_input or step.uses_physical_input else nullcontext()
@@ -869,17 +869,17 @@ def _step_nodes(flow: Flow):
     return [node for node in flow.nodes if node.kind in ("step", "loop")]
 
 
-def missing_locators(flow: Flow, user_db: Path, factory_db: Path | None, default: str = "") -> list[tuple[str, str, str]]:
+def missing_locators(flow: Flow, user_db: Path, default: str = "") -> list[tuple[str, str, str]]:
     """[(node id, step name, technology), ...] of every step node whose step has no locator for its technology.
 
     A node with no technology acts on `default`; with none either, its technology is "" and it is listed. Reads
     knowledge only: no desktop is asked."""
     return [(node.id, node.step, node.technology or default) for node in _step_nodes(flow)
             if not (node.technology or default)
-            or find_step(user_db, factory_db, node.technology or default, node.step) is None]
+            or find_step(user_db, node.technology or default, node.step) is None]
 
 
-def rejected_steps(flow: Flow, desktop, user_db: Path, factory_db: Path | None) -> tuple:
+def rejected_steps(flow: Flow, desktop, user_db: Path) -> tuple:
     """((node id, step name, technology), ...) of every step node whose step is rejected right now.
 
     `desktop` is one Desktop, or a function that gives the Desktop of a technology. The editor refuses to start such a
@@ -888,7 +888,7 @@ def rejected_steps(flow: Flow, desktop, user_db: Path, factory_db: Path | None) 
     keys, found = {}, []
     for node in _step_nodes(flow):
         tech = node.technology or default
-        step = find_step(user_db, factory_db, tech, node.step) if tech else None
+        step = find_step(user_db, tech, node.step) if tech else None
         if step is None:
             continue
         if tech not in keys:
@@ -912,7 +912,7 @@ def _named(node: Node) -> dict:
 
 
 def run_flow(
-    flow: Flow, desktop: Desktop | Callable[[str], Desktop], user_db: Path, factory_db: Path | None = None,
+    flow: Flow, desktop: Desktop | Callable[[str], Desktop], user_db: Path,
     context: dict | None = None, progress=None, fired: str = "manual",
 ) -> RunResult:
     for node in flow.nodes:
@@ -926,10 +926,10 @@ def run_flow(
         return RunResult({}, {}, {}, busy=True)
     try:
         provider, default = _provider(desktop)
-        refused = missing_locators(flow, user_db, factory_db, default)
+        refused = missing_locators(flow, user_db, default)
         if refused:  # before any desktop is asked for anything
             return _refuse(flow, refused, user_db)
-        return _run_locked(flow, provider, default, user_db, factory_db, context, progress, fired)
+        return _run_locked(flow, provider, default, user_db, context, progress, fired)
     finally:
         release_run_lock(user_db, flow.key)
 
@@ -949,7 +949,7 @@ def _refuse(flow: Flow, refused: list[tuple[str, str, str]], user_db: Path) -> R
     return replace(result, run_id=run_id)
 
 
-def _run_locked(flow, provider, default, user_db, factory_db, context, progress, fired="manual") -> RunResult:
+def _run_locked(flow, provider, default, user_db, context, progress, fired="manual") -> RunResult:
     sites = {}
     for tech in dict.fromkeys([*(n.technology or default for n in _step_nodes(flow)), default]):
         if tech:  # one desktop per technology, asked once: its version decides what is still trusted
@@ -963,7 +963,7 @@ def _run_locked(flow, provider, default, user_db, factory_db, context, progress,
     saved = load_checkpoint(user_db, flow.key, flow.resume_key)
     state = _State.load(saved) if saved else _State()
     state.context.update(context or {})
-    run = _Run(flow, sites, default, clock, user_db, factory_db, state, progress)
+    run = _Run(flow, sites, default, clock, user_db, state, progress)
     for node in flow.nodes:  # a flow that goes on from where it stopped shows what it had done as done
         if saved and node.id in state.done:
             run.progress(node.id, "done")

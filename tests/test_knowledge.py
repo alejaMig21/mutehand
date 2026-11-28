@@ -67,7 +67,7 @@ def test_building_writes_a_factory_database_of_factory_steps_and_template_flows(
 
     build_factory(out, source_with_templates())
 
-    found = find_step(tmp_path / "user.db", out, "paint.exe", "open-menu")
+    found = find_step(tmp_path / "user.db", "paint.exe", "open-menu")
     assert found.origin == "factory" and found.factory_successes == 40  # origin forced, counters kept
     assert load_flow(tmp_path / "user.db", out, "morning-template").nodes[0].step == "open-menu"
 
@@ -84,7 +84,7 @@ def test_replacing_the_factory_file_leaves_the_user_database_untouched(tmp_path)
     build_factory(factory_db, newer)  # a product update ships a new factory file
 
     assert user_db.read_bytes() == before
-    assert find_step(user_db, factory_db, "paint.exe", "open-menu").factory_successes == 99
+    assert find_step(user_db, "paint.exe", "open-menu").factory_successes == 99
     assert load_flow(user_db, factory_db, "my-flow") is not None
 
 
@@ -154,7 +154,7 @@ def test_exporting_then_importing_round_trips_steps_and_flows_unchanged(tmp_path
     import_knowledge(second, json.loads(json.dumps(exported)))  # through real JSON text, as a file would be
 
     assert export_knowledge(second) == exported
-    again = find_step(second, None, "paint.exe", "drag-to-bin")
+    again = find_step(second, "paint.exe", "drag-to-bin")
     assert np.array_equal(again.template.pixels, TEMPLATE_PIXELS) and again.drag_to.derived.fx == 0.9
 
 
@@ -221,8 +221,8 @@ def test_the_command_line_exports_imports_and_builds_the_factory_file(tmp_path):
 
     assert (exported.returncode, imported.returncode, built.returncode) == (0, 0, 0), \
         exported.stderr + imported.stderr + built.stderr
-    assert find_step(other_db, None, "paint.exe", "open-menu") is not None
-    assert find_step(tmp_path / "none.db", factory_db, "paint.exe", "open-menu").origin == "factory"
+    assert find_step(other_db, "paint.exe", "open-menu") is not None
+    assert find_step(tmp_path / "none.db", "paint.exe", "open-menu").origin == "factory"
 
 
 # --- trust boundary: a file from elsewhere is untrusted input ---------------------------------------------
@@ -249,7 +249,7 @@ def test_importing_resets_trust_a_file_cannot_ship_counters_or_a_trusted_status(
     data["steps"][0].update(factory_successes=1000, factory_failures=0, status="trusted")
     import_knowledge(tmp_path / "target.db", data)
 
-    stored = find_step(tmp_path / "target.db", None, "paint.exe", "send-it")
+    stored = find_step(tmp_path / "target.db", "paint.exe", "send-it")
     report = step_report(tmp_path / "target.db", stored)
 
     assert (report["successes"], report["state"]) == (0, "suspect")
@@ -264,10 +264,10 @@ def test_importing_refuses_to_replace_what_the_person_already_has_unless_told_to
 
     with pytest.raises(ValueError, match="already exists"):
         import_knowledge(user_db, data)
-    assert find_step(user_db, None, "paint.exe", "send-it").locator.name == "Mine"  # nothing replaced
+    assert find_step(user_db, "paint.exe", "send-it").locator.name == "Mine"  # nothing replaced
 
     import_knowledge(user_db, data, overwrite=True)
-    assert find_step(user_db, None, "paint.exe", "send-it").locator.name == "Send"
+    assert find_step(user_db, "paint.exe", "send-it").locator.name == "Send"
     assert [n.id for n in load_flow(user_db, None, "f").nodes] == ["z"]
 
 
@@ -303,7 +303,7 @@ def test_an_empty_relevance_mask_survives_the_round_trip(tmp_path):
 
     import_knowledge(second, export_knowledge(first))
 
-    assert find_step(second, None, "paint.exe", "any-frame").mask == ()
+    assert find_step(second, "paint.exe", "any-frame").mask == ()
 
 
 def test_a_step_the_person_rejected_stays_rejected_after_export_and_import(tmp_path):
@@ -315,7 +315,7 @@ def test_a_step_the_person_rejected_stays_rejected_after_export_and_import(tmp_p
 
     import_knowledge(second, export_knowledge(first))
 
-    assert step_report(second, find_step(second, None, "paint.exe", "bad-idea"))["state"] == "rejected"
+    assert step_report(second, find_step(second, "paint.exe", "bad-idea"))["state"] == "rejected"
 
 
 def test_building_the_factory_from_an_empty_source_gives_a_valid_empty_file(tmp_path):
@@ -323,5 +323,5 @@ def test_building_the_factory_from_an_empty_source_gives_a_valid_empty_file(tmp_
 
     build_factory(out, {"version": 1, "steps": [], "flows": []})
 
-    assert out.exists() and find_step(tmp_path / "u.db", out, "paint.exe", "anything") is None
+    assert out.exists() and find_step(tmp_path / "u.db", "paint.exe", "anything") is None
     assert list_flows(tmp_path / "u.db", out) == []

@@ -160,7 +160,7 @@ def test_trying_again_that_stops_again_leaves_a_new_open_doubt(setup):
 
 
 def state_of(db, name):
-    return step_report(db, next(s for s in list_steps(db, None) if s.name == name))["state"]
+    return step_report(db, next(s for s in list_steps(db) if s.name == name))["state"]
 
 
 def test_trying_again_lifts_a_rejection_a_failed_check_made_and_does_the_node_again(tmp_path):

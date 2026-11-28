@@ -20,6 +20,7 @@ from workflow_factory import (
     save_step,
     step_report,
 )
+from workflow_factory.steps import write_step
 
 from fake_desktop import FakeDesktop, button, step
 
@@ -37,11 +38,11 @@ def failing_desktop():
 
 
 def teach_factory(factory_db, **counters):
-    save_step(factory_db, step("open-menu", "Menu", origin="factory", effect="revealed", **counters))
+    write_step(factory_db, step("open-menu", "Menu", origin="factory", effect="revealed", **counters))
 
 
 def status_after_run(desktop, user_db, factory_db):
-    result = run_flow(FLOW, desktop=desktop, user_db=user_db, factory_db=factory_db)
+    result = run_flow(FLOW, desktop=desktop, user_db=user_db)
     for doubt in list_doubts(user_db, "open"):  # a stopped flow waits for its answer before the next run
         answer_doubt(user_db, doubt.id)
     return result.statuses["n1"]
@@ -63,7 +64,7 @@ def test_failures_move_a_step_from_suspect_to_rejected_and_rejected_is_not_repla
 
     statuses = [status_after_run(failing_desktop(), user_db, factory_db) for _ in range(3)]
     desktop = working_desktop()
-    result = run_flow(FLOW, desktop=desktop, user_db=user_db, factory_db=factory_db)
+    result = run_flow(FLOW, desktop=desktop, user_db=user_db)
 
     assert statuses == [Status.SUSPECT, Status.SUSPECT, Status.REJECTED]
     assert desktop.clicks == []
@@ -77,13 +78,13 @@ def test_only_an_explicit_human_restore_lets_a_rejected_step_run_again(tmp_path)
         status_after_run(failing_desktop(), user_db, factory_db)
     # re-teaching or a version bump is not a restore
     save_step(user_db, step("open-menu", "Menu", effect="revealed", version="1.0"))
-    still_blocked = run_flow(FLOW, desktop=working_desktop(), user_db=user_db, factory_db=factory_db)
+    still_blocked = run_flow(FLOW, desktop=working_desktop(), user_db=user_db)
 
     restore_step(user_db, app="paint.exe", name="open-menu")
     (doubt,) = list_doubts(user_db, "open")
     answer_doubt(user_db, doubt.id)  # the stopped flow waits until its doubt is answered
     desktop = working_desktop()
-    restored = run_flow(FLOW, desktop=desktop, user_db=user_db, factory_db=factory_db)
+    restored = run_flow(FLOW, desktop=desktop, user_db=user_db)
 
     assert still_blocked.blocked == {"n1": "rejected"}
     assert [c.name for c in desktop.clicks] == ["Menu"]
@@ -93,19 +94,19 @@ def test_only_an_explicit_human_restore_lets_a_rejected_step_run_again(tmp_path)
 def test_a_factory_step_rejected_by_its_shipped_counters_can_be_restored_by_a_human(tmp_path):
     factory_db, user_db = tmp_path / "factory.db", tmp_path / "user.db"
     teach_factory(factory_db, factory_failures=2)  # confidence 1/8 = 0.125, rejected on arrival
-    blocked = run_flow(FLOW, desktop=working_desktop(), user_db=user_db, factory_db=factory_db)
+    blocked = run_flow(FLOW, desktop=working_desktop(), user_db=user_db)
 
     restore_step(user_db, app="paint.exe", name="open-menu")
     answer_doubt(user_db, 1)  # the stopped flow waits until its doubt is answered
     desktop = working_desktop()
-    run_flow(FLOW, desktop=desktop, user_db=user_db, factory_db=factory_db)
+    run_flow(FLOW, desktop=desktop, user_db=user_db)
 
     assert blocked.blocked == {"n1": "rejected"}
     assert [c.name for c in desktop.clicks] == ["Menu"]
 
 
 def report(user_db, name="open-menu"):
-    return step_report(user_db, find_step(user_db, None, "paint.exe", name))
+    return step_report(user_db, find_step(user_db, "paint.exe", name))
 
 
 def test_a_rejected_step_remembers_why_until_a_person_restores_it(tmp_path):
@@ -133,7 +134,8 @@ def test_a_database_from_before_reasons_were_kept_still_opens(tmp_path):
                    " restored INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (app, name))")
         db.execute("INSERT INTO step_state (app, name, local_failures, rejected) VALUES ('paint.exe', 'open-menu', 1, 1)")
 
-    assert report(user_db) == {"state": "rejected", "successes": 0, "failures": 1, "confidence": 0.2, "why": None}
+    assert report(user_db) == {"state": "rejected", "successes": 0, "failures": 1, "confidence": 0.2, "why": None,
+                                "not_confirmed": False}
 
 
 def history(user_db):

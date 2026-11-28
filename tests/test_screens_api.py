@@ -15,7 +15,7 @@ from workflow_factory import (
     save_step,
 )
 from workflow_factory.queue import answer_doubt, dismiss_doubt
-from workflow_factory.steps import list_steps, step_report
+from workflow_factory.steps import list_steps, step_report, write_step
 
 from fake_desktop import FakeDesktop, button, save_flow_on, step
 
@@ -36,7 +36,7 @@ def states(server, app="paint.exe"):
 
 
 def test_a_step_report_shows_the_numbers_behind_the_confidence(tmp_path):
-    save_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory", factory_successes=50))
+    write_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory", factory_successes=50))
     save_step(tmp_path / "user.db", step("save-file", "Save"))
     steps = {s.name: s for s in list_steps(tmp_path / "user.db", tmp_path / "factory.db")}
 
@@ -48,7 +48,7 @@ def test_a_step_report_shows_the_numbers_behind_the_confidence(tmp_path):
 
 
 def test_a_person_can_reject_a_step_and_restore_it_even_a_factory_one(tmp_path):
-    save_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory"))
+    write_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory"))
     server = make_server(tmp_path)
     try:
         rejected = call(server, "/api/steps/paint.exe/open-menu/reject", "POST", {})
@@ -190,7 +190,7 @@ def test_revoking_with_an_incomplete_body_is_a_400_not_a_crash(tmp_path):
 
 
 def test_every_step_of_an_app_needs_a_recheck_once_a_run_saw_a_newer_app_version(tmp_path):
-    save_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory", version="1.0"))
+    write_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory", version="1.0"))
     save_step(tmp_path / "user.db", step("save-file", "Save", version="1.0"))
     save_step(tmp_path / "user.db", step("other", "Other", version="2.0"))
     run_flow(Flow(id="f", nodes=[Node("a", "other")]),

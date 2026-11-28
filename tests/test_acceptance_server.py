@@ -34,7 +34,7 @@ def served_data(tmp_path, dataset):
 @pytest.mark.parametrize("dataset", ["everyday", "many-apps"])
 def test_the_persona_data_is_built_with_generic_steps_tags_and_nodes_that_name_their_technology(tmp_path, dataset):
     db = served_data(tmp_path, dataset)
-    steps = list_steps(db, None)
+    steps = list_steps(db)
     technologies = {s.app for s in steps}
 
     by_name = {}

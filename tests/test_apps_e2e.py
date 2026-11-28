@@ -32,7 +32,7 @@ def twenty_five(db):
 
 
 def state_of(db, name):
-    return step_report(db, next(s for s in list_steps(db, None) if s.name == name))["state"]
+    return step_report(db, next(s for s in list_steps(db) if s.name == name))["state"]
 
 
 def test_with_25_apps_the_first_rows_show_and_show_more_adds_the_rest(tmp_path):

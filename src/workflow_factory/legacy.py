@@ -31,15 +31,6 @@ def add_text_column(db: sqlite3.Connection, table: str, column: str) -> None:
             raise
 
 
-def readable_table(db: sqlite3.Connection, new: str) -> str | None:
-    """The table to read in a database we cannot change (the read-only factory file): the new name, else the old."""
-    existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    if new in existing:
-        return new
-    old = next((o for o, n in TABLES.items() if n == new and o in existing), None)
-    return old
-
-
 def upgrade_node(node: dict) -> dict:
     """A flow node written before the rename: its lesson key and kind are the step's."""
     node = dict(node)

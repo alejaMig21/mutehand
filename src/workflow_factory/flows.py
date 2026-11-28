@@ -295,7 +295,7 @@ def flow_overview(user_db: Path, factory_db: Path | None) -> list[dict]:
     """What Home says about each flow: `flow_summaries` with the technologies its step nodes act on, how the last run
     went, and `blocked`: why it cannot run (see `_why_not`), or None. No desktop is asked and nothing seen on a screen is
     included."""
-    steps = list_steps(user_db, factory_db)
+    steps = list_steps(user_db)
     learned = {(step.app, step.name): (step, report["state"])
                for step, report in zip(steps, step_reports(user_db, steps), strict=True)}
     seen, runs = seen_versions(user_db), last_runs(user_db)
@@ -321,7 +321,7 @@ def create_flow(user_db: Path, title: str, nodes, edges, factory_db: Path | None
     title = check_title(title)
     taken = [*(entry["id"] for entry in list_flows(user_db, factory_db)), *trashed_ids(user_db)]
     flow_id = new_flow_id(title, taken)
-    steps = list_steps(user_db, factory_db)
+    steps = list_steps(user_db)
     try:
         nodes = [{**node, "technology": _technology(node, steps)} if node.get("kind", "step") in ("step", "loop") else node
                  for node in nodes]
@@ -348,7 +348,7 @@ def flow_readiness(user_db: Path, flow_id: str, factory_db: Path | None = None) 
         raise ValueError(f"no flow named {flow_id!r}")
     blocked = entry["blocked"]
     try:
-        missing = missing_locators(load_flow(user_db, factory_db, flow_id), user_db, factory_db)
+        missing = missing_locators(load_flow(user_db, factory_db, flow_id), user_db)
     except (ValueError, TypeError, KeyError):  # an unreadable definition teaches nothing
         missing = []
     return {"flow_id": flow_id, "ready": blocked is None, "why": blocked and blocked["why"],

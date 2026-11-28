@@ -3,6 +3,7 @@ import pytest
 
 from workflow_factory import Flow, Node, find_step, run_flow, save_step
 from workflow_factory.desktop import Frame
+from workflow_factory.steps import write_step
 
 from fake_desktop import FakeDesktop, button, step
 
@@ -59,7 +60,7 @@ def test_canvas_capture_is_stored_as_a_pixel_array_and_comes_back_identical(tmp_
     pixels = np.arange(4 * 6 * 3, dtype=np.uint8).reshape(4, 6, 3)
     save_step(user_db, step("open-menu", "Menu", capture=pixels))
 
-    stored = find_step(user_db, None, "paint.exe", "open-menu").capture
+    stored = find_step(user_db, "paint.exe", "open-menu").capture
 
     assert stored.dtype == np.uint8 and stored.shape == (4, 6, 3)
     assert np.array_equal(stored, pixels)
@@ -72,11 +73,11 @@ def test_a_mask_naming_an_unknown_frame_field_is_rejected_when_the_step_is_saved
 
 def test_factory_step_with_a_frame_is_gated_like_a_local_one(tmp_path):
     factory_db, user_db = tmp_path / "factory.db", tmp_path / "user.db"
-    save_step(factory_db, step("open-menu", "Menu", origin="factory", frame=Frame(scale=1.25),
+    write_step(factory_db, step("open-menu", "Menu", origin="factory", frame=Frame(scale=1.25),
                                    mask=("scale",)))
     desktop = FakeDesktop(controls=[button("Menu")], frame=Frame(scale=2.0))
 
-    result = run_flow(FLOW, desktop=desktop, user_db=user_db, factory_db=factory_db)
+    result = run_flow(FLOW, desktop=desktop, user_db=user_db)
 
     assert desktop.clicks == []
     assert result.blocked == {"n1": "out_of_frame"}
