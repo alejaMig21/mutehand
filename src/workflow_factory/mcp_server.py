@@ -66,17 +66,24 @@ def build_server(user_db: Path, desktop_for: Callable[[str], Desktop], factory_d
     def teach_step(
         app: str, name: str, role: str, control_name: str, automation_id: str | None = None,
         action: str = "click", sensitive: str | None = None, secret_ref: str | None = None,
-        tags: list[str] | None = None,
+        tags: list[str] | None = None, point: list[float] | None = None, to_role: str | None = None,
+        to_control_name: str | None = None, to_automation_id: str | None = None, to_point: list[float] | None = None,
     ) -> dict:
         """Do the action once, measure its effect and save the step at once. Name the step by what it does
         ("Save"), never by a program: a name with a technology in it is refused. Teaching the same name on another
         app adds a locator there, with the same action: a different action under a known name is refused
         (action_differs). `tags` are optional pattern tags ("file", "mouse") kept with the step. An action that writes
         text only checks that the control can be reached: nothing is clicked or written. A sensitive
-        action returns consent_required: ask the user, then call record_consent and teach again."""
+        action returns consent_required: ask the user, then call record_consent and teach again.
+        action="drag" takes `point` [fx, fy] (fractions 0 to 1 of the control: 0,0 top left, 1,1 bottom right) and
+        `to_point` [fx, fy] of the destination, which is the same control unless `to_role` and `to_control_name`
+        (`to_automation_id`) name another. Bad fractions or a missing control are refused before the app is touched
+        (invalid_point, control_not_found, destination_not_found). A drag takes the mouse and the foreground window:
+        warn the user to keep their hands off while it is taught."""
+        to = Locator(to_role, to_control_name, to_automation_id) if to_role and to_control_name else None
         return tutor.teach_step(
             user_db, desktop_for(app), name, Locator(role, control_name, automation_id), action,
-            Sensitivity(sensitive) if sensitive else None, secret_ref, tags)
+            Sensitivity(sensitive) if sensitive else None, secret_ref, tags, point, to, to_point)
 
     @server.tool(name="teach_lesson")
     @_code_only

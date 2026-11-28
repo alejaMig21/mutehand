@@ -12,7 +12,7 @@ None. Opening Claude Code in this folder and approving the `workflow-factory` se
 The tools, with their arguments (`?` marks an optional one):
 
 - Look: `observe_app(app)`, `mark_app_private(app)`, `set_study_order(app, steps)`, `study_status(app)`.
-- Teach: `teach_step(app, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?, tags?)`
+- Teach: `teach_step(app, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?, tags?, point?, to_role?, to_control_name?, to_automation_id?, to_point?)`
   (`teach_lesson(app, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?)` is its old name, without `tags`).
 - Consent and doubts: `record_consent(app, control, action)`, `list_open_doubts()`,
   `answer_doubt(app, doubt_id, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?)`.
@@ -76,6 +76,16 @@ letters, digits, spaces and new lines one key at a time; slow, and the app may c
 longer than a few words. `teach_step` with either kind (and with `type_value`) only proves the control can be reached; it
 clicks, pastes and types nothing. Neither kind moves the focus: put a click step on the target before it. A run
 refuses to send keys when the foreground window is not the app and says so with a doubt. Warn the person that these steps take over the keyboard.
+
+## Teach a drag
+
+`action="drag"` moves the mouse from a point of one control to a point of another (or of the same one): drawing a line, moving an
+item onto a target. Give `point` as two fractions `[fx, fy]` of the source control, from 0 (left, top) to 1 (right, bottom), and
+`to_point` the same way for the destination. The destination is the same control unless `to_role` and `to_control_name` name another.
+There are no pixels and no other geometry option. Fractions outside 0 to 1, a missing point or a control that is not there are refused
+before the app is touched (`invalid_point`, `control_not_found`, `destination_not_found`). A drag takes the mouse and the foreground
+window, like `select`: warn the person to keep their hands off while it is taught. The naming, tag and consent rules are the same;
+dropping onto a control whose name says send, publish or pay needs the person's consent.
 
 ## Grids, cells and crowded windows
 

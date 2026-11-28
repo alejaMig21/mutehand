@@ -21,6 +21,8 @@ from workflow_factory.desktop import Desktop, plain_app
 from workflow_factory.flow import TEXT_ACTIONS, effect_of, select
 from workflow_factory.queue import answer_doubt, list_doubts
 from workflow_factory.steps import (
+    Derived,
+    Endpoint,
     Locator,
     Sensitivity,
     Status,
@@ -213,12 +215,27 @@ def technology_in(user_db: Path, name: str, taught_on: str, product: str = "") -
     return None
 
 
+def _points_ok(action: str, *given) -> bool:
+    """A drag has its two points as fractions (0 to 1); any other action has none."""
+    point, to, to_point = given
+    if action != "drag":
+        return point is None and to is None and to_point is None
+    return all(p is not None and len(p) == 2 and all(0 <= v <= 1 for v in p) for p in (point, to_point))
+
+
 def teach_step(
     user_db: Path, desktop: Desktop, name: str, locator: Locator, action: str = "click",
     sensitive: Sensitivity | None = None, secret_ref: str | None = None, tags: list[str] | None = None,
+    point: tuple[float, float] | None = None, to: Locator | None = None, to_point: tuple[float, float] | None = None,
 ) -> dict:
     """Perform the action once, measure its effect and save the step at once (autosave). A step is named by what it
-    does: its name is refused if it carries a technology. `tags` are pattern tags, merged into the step's by name."""
+    does: its name is refused if it carries a technology. `tags` are pattern tags, merged into the step's by name.
+    A drag takes `point` (a fraction of the source control), a destination control `to` (default: the source) and
+    `to_point` (a fraction of the destination); they are checked before the app is touched."""
+    if not _points_ok(action, point, to, to_point):
+        return {"status": "invalid_point", "message": (
+            "A drag needs a source point and a destination point, each two fractions between 0 and 1 of its control "
+            "(0,0 is the top left, 1,1 the bottom right), and no other action takes points or a destination.")}
     key = desktop.app_key()
     if given := technology_in(user_db, name, key.process, key.name.strip().removesuffix(".exe")):
         return {"status": "name_has_technology", "message": (
@@ -231,8 +248,13 @@ def teach_step(
             f"The step {name!r} already exists with the action {elsewhere[0].action!r} on {elsewhere[0].app}, and a step "
             f"has one action everywhere. Give this {action!r} action its own name and teach it again.")}
     record_app_name(user_db, key)
+    destination = to or locator
+    drag = {}
+    if action == "drag":
+        point, to_point = tuple(point), tuple(to_point)
+        drag = dict(derived=Derived(locator, *point), drag_to=Endpoint(destination, Derived(destination, *to_point)))
     candidate = Step(app=key.process, version=key.version, name=name, locator=locator,
-                       action=action, sensitive=sensitive, secret_ref=secret_ref)
+                       action=action, sensitive=sensitive, secret_ref=secret_ref, **drag)
     category = effective_sensitivity(candidate)  # declared, or implied by the action or the control name
     candidate = replace(candidate, sensitive=category)
     validate_step(candidate)  # refuse before touching the app: a step that cannot be saved never runs
@@ -251,8 +273,16 @@ def teach_step(
             return _consent_required(category, scope_of(candidate))
         if action != "type_secret":
             return {"status": "secure_field_requires_type_secret"}
+    if action == "drag":  # both ends must be reachable before anything is dragged
+        target = desktop.find(destination.role, destination.name, destination.automation_id)
+        if target is None:
+            return {"status": "destination_not_found"}
+        if not target.readable or target.secure:
+            return {"status": "unreadable"}
     before = set(desktop.snapshot())
-    if action == "type_secret":
+    if action == "drag":
+        desktop.drag(control, point, target, to_point)
+    elif action == "type_secret":
         desktop.type_secret(control, secret_ref)
     elif action == "read_value":
         desktop.read_text(control)  # a read acts on nothing: the step is taught by proving the control answers
