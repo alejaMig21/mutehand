@@ -23,9 +23,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from workflow_factory import daily, schedule
-from workflow_factory.apps import app_detail, app_rows
 from workflow_factory.attention import attention_items, rejected_by_person
-from workflow_factory.consent import consents, covers, effective_sensitivity, revoke_consent
+from workflow_factory.consent import (
+    consents,
+    covers,
+    effective_sensitivity,
+    grant_consent,
+    needs_consent,
+    revoke_consent,
+    scope_of,
+)
 from workflow_factory.desktop import Desktop, DesktopError, plain_app
 from workflow_factory.flow import clear_emergency_stop, emergency_stop, missing_locators, rejected_steps, run_flow
 from workflow_factory.flows import (
@@ -49,6 +56,7 @@ from workflow_factory.flows import (
     trashed_ids,
 )
 from workflow_factory.knowledge import duplicate_flow
+from workflow_factory.knowledge_screen import knowledge_detail, knowledge_rows
 from workflow_factory.maps import holders
 from workflow_factory.nodedata import present, single_node_flow, snapshot
 from workflow_factory.paths import default_user_db
@@ -71,7 +79,7 @@ from workflow_factory.steps import (
     step_report,
     step_reports,
 )
-from workflow_factory.tutor import handle, is_private, private_apps, step_context
+from workflow_factory.tutor import handle, is_private, mark_private, private_apps, step_context
 from workflow_factory.upgrade import dismiss_notice
 
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost")  # the only names this server can be bound to
@@ -190,7 +198,7 @@ class ApiServer:
                 raise ValueError(f"You rejected {names}, so trying again would not run {'them' if many else 'it'}. "
                                  "Allow it again first, then try again.")
             raise ValueError(f"This flow will not start: {names} {'is' if len(refused) == 1 else 'are'} rejected. "
-                             "Allow it again on Home or in Apps first.")
+                             "Allow it again on Home or in Knowledge first.")
 
         def prepare() -> None:  # with the run about to start and nothing else holding the flow: doubts close, rejections lift
             for step in lift:
@@ -556,12 +564,19 @@ class ApiServer:
                 if notice_match and method == "POST":
                     dismiss_notice(api.user_db, notice_match[1])
                     return self._send(200, {"ok": True})
-                if method == "GET" and path == "/api/apps":
-                    return self._send(200, app_rows(api.user_db, (self.query.get("q") or [""])[0]))
-                app_match = re.fullmatch(r"/api/apps/([^/]+)", path)
-                if app_match and method == "GET":
-                    app = app_detail(api.user_db, api.factory_db, urllib.parse.unquote(app_match[1]))
-                    return self._send(200, app) if app else self._send(404, {"error": "no such app"})
+                if method == "GET" and path == "/api/knowledge":
+                    return self._send(200, knowledge_rows(api.user_db))
+                step_match = re.fullmatch(r"/api/knowledge/([^/]+)", path)
+                if step_match and method == "GET":
+                    one = knowledge_detail(api.user_db, api.factory_db, urllib.parse.unquote(step_match[1]))
+                    return self._send(200, one) if one else self._send(404, {"error": "no such step"})
+                private_match = re.fullmatch(r"/api/technologies/([^/]+)/private", path)
+                if private_match and method == "POST":  # one way: a technology can only be made more private
+                    app = urllib.parse.unquote(private_match[1])
+                    if not any(plain_app(s.app) == plain_app(app) for s in list_steps(api.user_db, light=True)):
+                        return self._send(404, {"error": "no such technology"})
+                    mark_private(api.user_db, app)
+                    return self._send(200, {"private": True})
                 if method == "GET" and path == "/api/app-names":
                     return self._send(200, app_names(api.user_db))
                 if path == "/api/schedules":
@@ -626,7 +641,7 @@ class ApiServer:
                         return self._send(202, {"run_id": run_id})
                     return self._send(code, {"error": {404: "no such flow", 409: "this flow is already running",
                                                        429: "too many runs at once"}[code]})
-                mark = re.fullmatch(r"/api/steps/([^/]+)/([^/]+)/(reject|restore)", path)
+                mark = re.fullmatch(r"/api/steps/([^/]+)/([^/]+)/(reject|restore|permission)", path)
                 if mark and method == "POST":  # a step name is free text: the browser sends it percent-encoded
                     app, name = urllib.parse.unquote(mark[1]), urllib.parse.unquote(mark[2])
                     found = find_step(api.user_db, app, name) or next(
@@ -635,6 +650,12 @@ class ApiServer:
                     if found is None:
                         return self._send(404, {"error": "no such step"})
                     name = found.name
+                    if mark[3] == "permission":  # what the step itself needs, so the browser never names a control
+                        if not needs_consent(api.user_db, found):
+                            raise ValueError("this step does not need a permission")
+                        scope = scope_of(found)
+                        grant_consent(api.user_db, scope.app, scope.control, scope.action)
+                        return self._send(200, {"step": name, "action": "permission"})
                     (reject_step if mark[3] == "reject" else restore_step)(api.user_db, app, name)
                     return self._send(200, {"step": name, "action": mark[3]})
                 if path == "/api/consents" and method == "DELETE":  # revoke only: granting happens at teaching time

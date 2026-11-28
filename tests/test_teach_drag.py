@@ -41,7 +41,7 @@ def test_a_drag_from_one_control_to_another_is_taught_and_replayed(tmp_path):
     result = teach_step(user_db, fake, "Move", CANVAS, "drag", point=(0.5, 0.5), to=BIN, to_point=(0.5, 0.5))
 
     assert result["status"] == "saved"
-    stored = find_step(user_db, None, "paint.exe", "Move")
+    stored = find_step(user_db, "paint.exe", "Move")
     assert stored.drag_to.locator == BIN
     replay = FakeDesktop(controls=[pane("Canvas", 0, 0, 800, 600), icon("Recycle Bin", 700, 500, 50, 50)])
     assert run_flow(FLOW, desktop=replay, user_db=user_db).stopped is None
@@ -58,7 +58,7 @@ def test_a_bad_or_missing_point_is_refused_before_the_app_is_touched(tmp_path, p
 
     assert result["status"] == "invalid_point" and "fraction" in result["message"]
     assert fake.calls == []
-    assert find_step(user_db, None, "paint.exe", "Move") is None
+    assert find_step(user_db, "paint.exe", "Move") is None
 
 
 def test_a_missing_source_or_destination_is_refused_and_nothing_is_dragged(tmp_path):
@@ -69,7 +69,7 @@ def test_a_missing_source_or_destination_is_refused_and_nothing_is_dragged(tmp_p
                            to=Locator("icon", "Gone"), to_point=(0.2, 0.2))
 
     assert no_source["status"] == "control_not_found" and no_target["status"] == "destination_not_found"
-    assert drags(fake) == [] and find_step(user_db, None, "paint.exe", "Move") is None
+    assert drags(fake) == [] and find_step(user_db, "paint.exe", "Move") is None
 
 
 def test_points_given_to_an_action_that_is_not_a_drag_are_refused(tmp_path):

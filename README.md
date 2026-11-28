@@ -53,7 +53,7 @@ real exe, not the npm `.cmd` shim).
 ## Status
 
 The editor is rebuilt around flows (14 tickets, `.scratch/editor-rethink/`): Home lists the flows with a daily time and what needs
-attention, Apps lists the programs it knows, a flow screen draws a flow top to bottom and saves itself, a deleted flow can be undone,
+attention, Knowledge lists the steps it has learned, a flow screen draws a flow top to bottom and saves itself, a deleted flow can be undone,
 and a first-day guide shows what to do with nothing taught. The tutor can also build a flow from a description
 (`list_known_steps`, `list_node_kinds`, `create_flow`, `flow_status`): `create_flow` saves it even when a step is not taught on the
 node's technology yet and lists those `missing_lessons`. Steps, tags and nodes with a technology are the model of version 2
