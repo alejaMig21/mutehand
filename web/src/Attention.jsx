@@ -170,10 +170,10 @@ function Relearn({ item, onKnowledge }) {
   return (
     <Card id={`relearn-${item.app}`} title={says.title} detail={says.detail}
       below={shown && <div className="help-panel"><ChatMessage message={says.message} /></div>}>
+      <InKnowledge item={item} id={`relearn-${item.app}`} onKnowledge={onKnowledge} />
       <button data-testid={`attention-message-relearn-${item.app}`} aria-expanded={shown} onClick={() => setShown(!shown)}>
         <Icon name="chat" size={20} /> {shown ? 'Hide the message' : 'Show the message to send'}
       </button>
-      <InKnowledge item={item} id={`relearn-${item.app}`} onKnowledge={onKnowledge} />
     </Card>
   )
 }

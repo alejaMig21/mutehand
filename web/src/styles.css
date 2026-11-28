@@ -344,7 +344,7 @@ input[type="number"] { width: 70px; }
 .tried > div, .attention-words { flex: 1 1 240px; min-width: 0; }
 .tried h2, .attention-words h3 { font-size: 17px; }
 .tried p, .attention-words p { margin: 2px 0 0; }
-.attention-buttons { flex: 0 1 auto; display: flex; flex-direction: column; gap: 8px; max-width: 100%; }
+.attention-buttons { flex: 0 1 auto; display: flex; flex-flow: row wrap; gap: 8px; max-width: 100%; }
 .attention-buttons > button { min-height: 48px; font-size: 16px; }
 .stopped-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .stopped-buttons button { min-height: 48px; font-size: 16px; }
@@ -425,6 +425,7 @@ input[type="number"] { width: 70px; }
 .tech > header { display: flex; align-items: center; gap: 12px; }
 .tech h3 { font-size: 17px; }
 .tech-state { font-weight: 600; }
+.knowledge button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .tech-state.tone-ok { color: var(--ok); }
 .tech-state.tone-warn { color: var(--warn); }
 .tech-state.tone-bad { color: var(--bad); }
