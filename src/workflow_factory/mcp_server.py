@@ -80,7 +80,11 @@ def build_server(user_db: Path, desktop_for: Callable[[str], Desktop], factory_d
         `to_point` [fx, fy] of the destination, which is the same control unless `to_role` and `to_control_name`
         (`to_automation_id`) name another. Bad fractions or a missing control are refused before the app is touched
         (invalid_point, control_not_found, destination_not_found). A drag takes the mouse and the foreground window:
-        warn the user to keep their hands off while it is taught."""
+        warn the user to keep their hands off while it is taught. action="set_value" replaces the whole value of a text
+        control with the node's text (type_value inserts and keeps what was there; use set_value for a field that
+        already holds something, such as a file name); like type_value it only proves the control here. action="click"
+        may take one `point` [fx, fy] of the control for a control whose normal click does nothing: it is then a
+        physical click at that spot, so the program must be in front (wrong_window otherwise) and the mouse is taken."""
         to = Locator(to_role, to_control_name, to_automation_id) if to_role and to_control_name else None
         return tutor.teach_step(
             user_db, desktop_for(app), name, Locator(role, control_name, automation_id), action,

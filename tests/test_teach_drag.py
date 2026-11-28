@@ -75,7 +75,7 @@ def test_a_missing_source_or_destination_is_refused_and_nothing_is_dragged(tmp_p
 def test_points_given_to_an_action_that_is_not_a_drag_are_refused(tmp_path):
     fake = desktop()
 
-    result = teach_step(tmp_path / "user.db", fake, "Press", Locator("button", "Save"), "click", point=(0.1, 0.1))
+    result = teach_step(tmp_path / "user.db", fake, "Pick", Locator("button", "Save"), "select", point=(0.1, 0.1))
 
     assert result["status"] == "invalid_point" and not fake.clicks
 

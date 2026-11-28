@@ -277,12 +277,12 @@ def _row_to_step(row) -> Step:
     )
 
 
-ACTIONS = ("click", "select", "drag", "type_secret", "type_value", "read_value", "paste_text", "press_keys")
+ACTIONS = ("click", "select", "drag", "type_secret", "type_value", "set_value", "read_value", "paste_text", "press_keys")
 
 
 def refused_write(action: str, role: str) -> bool:
     """A grid cell can accept a value write and report it back while the grid stays empty: a run would "finish" blank."""
-    return action == "type_value" and role == "cell"
+    return action in ("type_value", "set_value") and role == "cell"
 
 
 def validate_step(step: Step) -> None:

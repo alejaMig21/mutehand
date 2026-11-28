@@ -77,7 +77,7 @@ MAX_USER_WAIT_SECONDS = 600.0  # a person who never stops ends in a doubt, not a
 PASTE_READ_SECONDS = 1.0
 SELECT_SETTLE_SECONDS = 0.5  # let the app close its editor before the effect is measured
 KEY_ACTIONS = ("type_value", "type_secret", "paste_text", "press_keys")  # real keys: the foreground window must be the app's
-TEXT_ACTIONS = ("type_value", "paste_text", "press_keys")  # they write the text of the node
+TEXT_ACTIONS = ("type_value", "set_value", "paste_text", "press_keys")  # they write the text of the node
 EMERGENCY_STOP = threading.Event()  # set by the global hotkey: every running flow stops at once
 
 
@@ -562,8 +562,9 @@ class _Run:
             return reason, None, step
         if physical and self._user_active(site):
             return _USER_ACTIVE
-        if step.action in KEY_ACTIONS and desktop.foreground_app().lower() != site.key.process:
-            return "wrong_window", None, step  # keys must never land in another app
+        physical_click = step.action == "click" and targets[0].point is not None
+        if (step.action in KEY_ACTIONS or physical_click) and desktop.foreground_app().lower() != site.key.process:
+            return "wrong_window", None, step  # keys and a physical click must never land in another app
         if EMERGENCY_STOP.is_set():
             raise _EmergencyStop
         target = targets[0]
@@ -583,6 +584,8 @@ class _Run:
             desktop.type_secret(target.control, step.secret_ref)  # the value never enters the core
         elif step.action == "type_value":
             desktop.type_text(target.control, _text_of(node, self.state))
+        elif step.action == "set_value":
+            desktop.set_value(target.control, _text_of(node, self.state))  # replaces the value; takes no focus
         elif step.action == "drag":
             desktop.drag(target.control, target.point, targets[1].control, targets[1].point)
         elif step.action == "select":

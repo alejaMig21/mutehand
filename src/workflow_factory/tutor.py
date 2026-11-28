@@ -221,12 +221,18 @@ def technology_in(user_db: Path, name: str, taught_on: str, product: str = "") -
     return None
 
 
+def _fractions(point) -> bool:
+    return len(point) == 2 and all(0 <= v <= 1 for v in point)
+
+
 def _points_ok(action: str, *given) -> bool:
-    """A drag has its two points as fractions (0 to 1); any other action has none."""
+    """A drag has its two points as fractions (0 to 1); a click has at most its own point; any other action has none."""
     point, to, to_point = given
+    if action == "click":
+        return to is None and to_point is None and (point is None or _fractions(point))
     if action != "drag":
         return point is None and to is None and to_point is None
-    return all(p is not None and len(p) == 2 and all(0 <= v <= 1 for v in p) for p in (point, to_point))
+    return all(p is not None and _fractions(p) for p in (point, to_point))
 
 
 def teach_step(
@@ -246,7 +252,8 @@ def teach_step(
     if not _points_ok(action, point, to, to_point):
         return {"status": "invalid_point", "message": (
             "A drag needs a source point and a destination point, each two fractions between 0 and 1 of its control "
-            "(0,0 is the top left, 1,1 the bottom right), and no other action takes points or a destination.")}
+            "(0,0 is the top left, 1,1 the bottom right). A click may take one point of its control, never a "
+            "destination, and no other action takes points or a destination.")}
     key = desktop.app_key()
     if given := technology_in(user_db, name, key.process, key.name.strip().removesuffix(".exe")):
         return {"status": "name_has_technology", "message": (
@@ -260,12 +267,14 @@ def teach_step(
             f"has one action everywhere. Give this {action!r} action its own name and teach it again.")}
     record_app_name(user_db, key)
     destination = to or locator
-    drag = {}
+    geometry = {}
+    if action == "click" and point:  # a physical click: the engine replays it through the derived point
+        geometry = dict(derived=Derived(locator, *point))
     if action == "drag":
         point, to_point = tuple(point), tuple(to_point)
-        drag = dict(derived=Derived(locator, *point), drag_to=Endpoint(destination, Derived(destination, *to_point)))
+        geometry = dict(derived=Derived(locator, *point), drag_to=Endpoint(destination, Derived(destination, *to_point)))
     candidate = Step(app=key.process, version=key.version, name=name, locator=locator,
-                       action=action, sensitive=sensitive, secret_ref=secret_ref, **drag)
+                       action=action, sensitive=sensitive, secret_ref=secret_ref, **geometry)
     category = effective_sensitivity(candidate)  # declared, or implied by the action or the control name
     candidate = replace(candidate, sensitive=category)
     validate_step(candidate)  # refuse before touching the app: a step that cannot be saved never runs
@@ -290,6 +299,8 @@ def teach_step(
             return {"status": "destination_not_found"}
         if not target.readable or target.secure:
             return {"status": "unreadable"}
+    if action == "click" and point and desktop.foreground_app().lower() != key.process:
+        return {"status": "wrong_window"}  # a physical click lands on whatever window covers the spot
     before = set(desktop.snapshot())
     if action == "drag":
         desktop.drag(control, point, target, to_point)
@@ -301,6 +312,8 @@ def teach_step(
         refused = select(desktop, key.process, control)
         if refused:
             return {"status": refused}
+    elif action == "click" and point:
+        desktop.click_at(control, *point)
     elif action not in TEXT_ACTIONS:  # no text to write yet: finding the control is the whole proof
         desktop.click(control)
     effect = effect_of(before, set(desktop.snapshot()))

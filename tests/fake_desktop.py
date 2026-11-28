@@ -44,6 +44,7 @@ class FakeDesktop:
         self.rendezvous = None  # a Barrier: every action waits for its peers, forcing a real overlap
         self.clicks = []
         self.typed = []
+        self.values = []  # (control name, text) of every set_value
         self.texts = {}  # control name -> the text a read gives
         self.board = FakeClipboard()  # the person's clipboard
         self.pressed = []  # (key, foreground process) for every key sent
@@ -115,6 +116,13 @@ class FakeDesktop:
         self._acting()
         self.calls.append(("type_text", control.name))
         self.typed.append((control, text))
+        self._after()
+
+    def set_value(self, control, text):
+        self._acting()
+        self.calls.append(("set_value", control.name))
+        self.values.append((control.name, text))
+        self.texts[control.name] = text  # replaces what was there
         self._after()
 
     def clipboard_backup(self):

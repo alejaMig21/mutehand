@@ -89,6 +89,7 @@ class Desktop(Protocol):
              destination: Control, destination_point: tuple[float, float] | None) -> None: ...
     def capture(self, anchor: Control) -> np.ndarray: ...  # RGB pixels of the anchor's area only
     def type_text(self, control: Control, text: str) -> None: ...
+    def set_value(self, control: Control, text: str) -> None: ...  # replaces the control's value (type_text inserts); no focus
     def press_key(self, key: str) -> None: ...  # one real key to the foreground window: "a", "shift+a", "space", "return", "ctrl+v"
     def clipboard_backup(self): ...  # an opaque copy of the person's clipboard
     def clipboard_set(self, text: str) -> None: ...  # replaces the clipboard with this text

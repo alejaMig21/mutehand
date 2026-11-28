@@ -96,6 +96,17 @@ before the app is touched (`invalid_point`, `control_not_found`, `destination_no
 window, like `select`: warn the person to keep their hands off while it is taught. The naming, tag and consent rules are the same;
 dropping onto a control whose name says send, publish or pay needs the person's consent.
 
+## Replace a value, or click at a point
+
+`action="set_value"` replaces the whole value of a text control with the node's text. `type_value` inserts and keeps what the field
+held, so use `set_value` for a field that is already filled (a file name the dialog proposes). Like `type_value` it only proves the
+control can be reached when taught, takes no focus and is refused on a cell (`cell_requires_paste_text`).
+
+A control whose normal click does nothing useful (a menu button that opens only under the mouse) takes `action="click"` with `point`
+`[fx, fy]`, fractions 0 to 1 of the control, and no `to` or `to_point`. That click is physical: it takes the mouse and lands on
+whatever window covers the spot, so the program must be in front. If it is not, nothing is clicked and nothing is saved
+(`wrong_window`); a run refuses the same way. Bad fractions are `invalid_point`. A plain click without `point` stays semantic.
+
 ## Grids, cells and crowded windows
 
 `type_value` on a cell is refused (`cell_requires_paste_text`): a grid can report the value and stay empty. To write: select the
