@@ -81,7 +81,7 @@ Confidence states of a step, derived from its success and failure counters. Reje
 _Avoid_: Good, bad
 
 **Knowledge map**:
-A set of what was learned, steps with their tags and one locator per technology, that can be switched on or off, copied, imported and exported. Maps stack as layers; the higher layer wins when two hold the same step on the same technology. Shown on screen as **Knowledge**.
+A set of what was learned, steps with their tags and one locator per technology, that can be switched on or off, copied, imported and exported. Maps stack as layers; the higher layer wins when two hold the same step on the same technology. Shown on screen as **Knowledge**. An exported map is one file (name, format version, steps, tags; never flows, consents, doubts, history or counters); the steps of a private technology are left out of it, with a count, since nothing read from its screen may leave. An import always makes a new map and never merges. A deleted map waits 10 minutes for an Undo, also after a reload.
 _Avoid_: Library, pack, profile
 
 **Default map**:

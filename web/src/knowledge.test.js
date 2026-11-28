@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setAppNames } from './catalog.js'
-import { knowledgeList, knowledgeTarget, mapWords, movedWords, noteWords, permissionWords, stateWords, takeBackWords, teachMessage, giveWords } from './knowledge.js'
+import { MAX_MAP_BYTES, deletedWords, exportedWords, fileTooLarge, importedWords, restoredWords, knowledgeList, knowledgeTarget, mapWords, movedWords, noteWords, permissionWords, stateWords, takeBackWords, teachMessage, giveWords } from './knowledge.js'
 import { relearnMessage } from './stopped.js'
 
 const tech = (app, extra) => ({ app, private: false, state: 'suspect', not_confirmed: false, map: 'My knowledge', ...extra })
@@ -102,4 +102,26 @@ test('a map says what it is in plain words: its origin and how many steps it hol
 test('what moving a map did is said in words that name the map and the effect', () => {
   assert.equal(movedWords('Taxes', 'down'), 'Taxes moved down. It now wins over fewer maps.')
   assert.equal(movedWords('Taxes', 'up'), 'Taxes moved up. It now wins over more maps.')
+})
+
+test('deleting a map says it can be undone, and who receives lessons now when it was the one that did', () => {
+  const left = [{ name: 'Default knowledge', receiving: false }, { name: 'Taxes', receiving: true }]
+  assert.equal(deletedWords({ name: 'Notes', receiving: false }, left), 'Deleted Notes. You can undo this for 10 minutes.')
+  assert.equal(deletedWords({ name: 'Notes', receiving: true }, left), 'Deleted Notes. You can undo this for 10 minutes. Lessons are now saved in Taxes.')
+  assert.equal(deletedWords({ name: 'Notes', receiving: true }, [left[0]]),
+    'Deleted Notes. You can undo this for 10 minutes. No map receives lessons now: create one to teach again.')
+})
+
+test('an import says the steps are not confirmed here, an export says what stayed out and an undo says the map is back', () => {
+  assert.equal(importedWords({ name: 'Taxes 2', steps: 3 }), 'Imported Taxes 2 with 3 steps. They are not confirmed on this machine until they have worked here.')
+  assert.equal(importedWords({ name: 'Notes', steps: 1 }), 'Imported Notes with 1 step. It is not confirmed on this machine until it has worked here.')
+  assert.equal(exportedWords('Notes', 0), 'Exported Notes to a file.')
+  assert.equal(exportedWords('Notes', 1), 'Exported Notes to a file. 1 step of a private program was left out.')
+  assert.equal(exportedWords('Notes', 4), 'Exported Notes to a file. 4 steps of private programs were left out.')
+  assert.equal(restoredWords('Notes'), 'Notes is back, with its place and its switch.')
+})
+
+test('a file over the limit is refused before it is read, with the reason', () => {
+  assert.equal(fileTooLarge(MAX_MAP_BYTES), null)
+  assert.match(fileTooLarge(MAX_MAP_BYTES + 1), /too large.*16 MB/)
 })

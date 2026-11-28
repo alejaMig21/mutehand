@@ -22,7 +22,7 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from workflow_factory import daily, schedule
+from workflow_factory import daily, mapfiles, schedule
 from workflow_factory.attention import attention_items, rejected_by_person
 from workflow_factory.consent import (
     consents,
@@ -61,10 +61,13 @@ from workflow_factory.maps import (
     DEFAULT,
     copy_map,
     create_named_map,
+    delete_map,
     holders,
     list_maps,
     move_map,
     named_map,
+    recently_deleted,
+    restore_map,
     set_enabled,
     set_receiving,
     step_count,
@@ -358,6 +361,30 @@ class ApiServer:
                 move_map(self.user_db, map_id, str(body.get("direction")))
             return 200, self._maps_view()
 
+    def _import_map(self, text) -> tuple[int, object]:
+        if not isinstance(text, str):
+            raise ValueError("Choose a file to import.")
+        with self._save_lock:
+            try:
+                return 201, self._map_view(mapfiles.import_map(self.user_db, text))
+            except mapfiles.MapTooLarge as error:
+                return 413, {"error": str(error)}
+
+    def _export_map(self, map_id: str) -> tuple[int, dict]:
+        try:
+            file, left_out = mapfiles.export_map(self.user_db, map_id)
+        except KeyError:
+            return 404, {"error": "no such map"}
+        return 200, {"file": file, "left_out": left_out, "filename": mapfiles.file_name(file["name"])}
+
+    def _delete_or_restore_map(self, map_id: str, restore: bool) -> tuple[int, object]:
+        with self._save_lock:
+            try:
+                (restore_map if restore else delete_map)(self.user_db, map_id)
+            except KeyError:
+                return 404, {"error": "nothing was deleted under this name" if restore else "no such map"}
+            return 200, self._maps_view()
+
     def _schedule_extra(self) -> list[str]:
         return ["--user-db", str(self.user_db)] if self.user_db != default_user_db() else []
 
@@ -552,9 +579,9 @@ class ApiServer:
                 return header.startswith("Bearer ") and hmac.compare_digest(
                     header[7:].encode(), api.token.encode())  # bytes: a non-ASCII value must not raise
 
-            def _body(self) -> dict:
+            def _body(self, limit: int = MAX_BODY_BYTES) -> dict:
                 size = int(self.headers.get("Content-Length") or 0)
-                if not 0 <= size <= MAX_BODY_BYTES:
+                if not 0 <= size <= limit:
                     raise ValueError("bad Content-Length")
                 # a number that is not finite would be sent back as text no browser can read
                 body = json.loads(self.rfile.read(size) or b"{}", parse_constant=_finite, parse_float=_finite)
@@ -615,6 +642,19 @@ class ApiServer:
                         return self._send(200, api._maps_view())
                     with api._save_lock:
                         return self._send(201, api._map_view(create_named_map(api.user_db, str(self._body().get("name") or ""))))
+                if path == "/api/maps/deleted" and method == "GET":  # what Undo can still bring back, e.g. after a reload
+                    return self._send(200, recently_deleted(api.user_db))
+                if path == "/api/maps/import" and method == "POST":  # the file travels as text inside the request
+                    room = 2 * mapfiles.MAX_MAP_BYTES + MAX_BODY_BYTES  # quoting a text can double it
+                    if int(self.headers.get("Content-Length") or 0) > room:
+                        return self._send(413, {"error": str(mapfiles.too_large())})
+                    return self._send(*api._import_map(self._body(room).get("text")))
+                map_file = re.fullmatch(r"/api/maps/([\w.-]+)/export", path)
+                if map_file and method == "GET":
+                    return self._send(*api._export_map(map_file[1]))
+                map_trash = re.fullmatch(r"/api/maps/([\w.-]+)(/restore)?", path)
+                if map_trash and (method, bool(map_trash[2])) in (("DELETE", False), ("POST", True)):
+                    return self._send(*api._delete_or_restore_map(map_trash[1], bool(map_trash[2])))
                 map_match = re.fullmatch(r"/api/maps/([\w.-]+)/(enabled|receiving|move|copy)", path)
                 if map_match and method == "POST":
                     return self._send(*api._change_map(map_match[1], map_match[2], self._body()))

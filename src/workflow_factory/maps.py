@@ -298,3 +298,76 @@ def move_map(user_db: Path, map_id: str, direction: str) -> None:
     with closing(sqlite3.connect(user_db)) as db, db:
         db.execute("UPDATE maps SET position = CASE id WHEN ? THEN ? WHEN ? THEN ? END WHERE id IN (?, ?)",
                    (found.id, ours[other].position, ours[other].id, found.position, found.id, ours[other].id))
+
+
+def unused_name(user_db: Path, wanted: str, fallback: str) -> str:
+    """A name for a map that arrives from outside (an import or an undo): as given when free, else numbered. Never raises."""
+    taken = {m.name.casefold() for m in list_maps(user_db)}
+    base = " ".join((wanted or "").split())[:MAX_NAME] or fallback
+    name, n = base, 1
+    while name.casefold() in taken:
+        n += 1
+        suffix = f" {n}"
+        name = base[:MAX_NAME - len(suffix)] + suffix
+    return name
+
+
+# A deleted map waits here, whole (its file stays where it is), until it is undone: the registry row as it was.
+# ponytail: kept for good like deleted flows, and its file stays on disk; purge by age if either grows.
+TRASH = ("CREATE TABLE IF NOT EXISTS map_trash (id TEXT PRIMARY KEY, name TEXT NOT NULL, origin TEXT NOT NULL, enabled INTEGER NOT NULL, "
+         "position INTEGER NOT NULL, receiving INTEGER NOT NULL, created TEXT NOT NULL, file TEXT, deleted_at TEXT NOT NULL)")
+TRASHED = "id, name, origin, enabled, position, receiving, created, file"
+
+
+def delete_map(user_db: Path, map_id: str) -> None:
+    """Take a map of the person's (made, copied or imported) out of use and keep it for `restore_map`. KeyError when there is
+    no such map. When it received lessons, the top of the person's other maps that is on receives them, or none does."""
+    found = named_map(user_db, map_id)
+    if found.origin == DEFAULT:
+        raise ValueError("The default map cannot be deleted: it ships with Mutehand. You can switch it off.")
+    with closing(sqlite3.connect(user_db, isolation_level=None, timeout=30)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute(TRASH)
+        db.execute(f"INSERT OR REPLACE INTO map_trash SELECT {TRASHED}, ? FROM maps WHERE id = ?", (_now(), map_id))
+        db.execute("DELETE FROM maps WHERE id = ?", (map_id,))
+        if found.receiving:
+            db.execute("UPDATE maps SET receiving = 1 WHERE id = (SELECT id FROM maps WHERE origin = ? AND enabled = 1 "
+                       "ORDER BY position DESC LIMIT 1)", (MINE,))
+        db.execute("COMMIT")
+
+
+def restore_map(user_db: Path, map_id: str) -> Map:
+    """Undo `delete_map`: the map comes back in its place with its switch. It receives lessons again only when no other map
+    does. A name taken meanwhile is numbered. KeyError when nothing was deleted under that identifier."""
+    ensure(user_db)
+    with closing(sqlite3.connect(user_db, isolation_level=None, timeout=30)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute(TRASH)
+        row = db.execute(f"SELECT {TRASHED} FROM map_trash WHERE id = ?", (map_id,)).fetchone()
+        if row is None:
+            db.execute("ROLLBACK")
+            raise KeyError(map_id)
+        id_, name, origin, enabled, position, receiving, created, file = row
+        name = unused_name(user_db, name, name)
+        if db.execute("SELECT 1 FROM maps WHERE position = ?", (position,)).fetchone():
+            db.execute("UPDATE maps SET position = position + 1 WHERE position >= ?", (position,))
+        none_receives = db.execute("SELECT 1 FROM maps WHERE receiving = 1").fetchone() is None
+        db.execute("INSERT INTO maps VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   (id_, name, origin, enabled, position, int(bool(receiving) and none_receives), created, file))
+        db.execute("DELETE FROM map_trash WHERE id = ?", (map_id,))
+        db.execute("COMMIT")
+    return named_map(user_db, map_id)
+
+
+def recently_deleted(user_db: Path, now: datetime | None = None) -> list[dict]:
+    """The maps deleted within the undo window (the one deleted flows have), newest first: {id, name, steps}. What was
+    deleted earlier stays restorable but is no longer offered."""
+    from workflow_factory.flows import UNDO_WINDOW
+
+    ensure(user_db)
+    since = ((now or datetime.now(UTC)) - UNDO_WINDOW).isoformat(timespec="seconds")
+    with closing(sqlite3.connect(user_db)) as db:
+        db.execute(TRASH)
+        rows = db.execute(f"SELECT {TRASHED} FROM map_trash WHERE deleted_at >= ? ORDER BY deleted_at DESC, rowid DESC",
+                          (since,)).fetchall()
+    return [{"id": row[0], "name": row[1], "steps": step_count(_row_to_map(user_db, row))} for row in rows]

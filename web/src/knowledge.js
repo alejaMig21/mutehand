@@ -17,6 +17,23 @@ export const mapWords = ({ origin, steps }) => `${ORIGINS[origin] ?? origin} · 
 // What moving a map did: the order decides which map wins when two know the same step on the same program.
 export const movedWords = (name, direction) => `${name} moved ${direction}. It now wins over ${direction === 'up' ? 'more' : 'fewer'} maps.`
 
+// A map file can hold images, so the limit is generous; the server checks it again and says the same.
+export const MAX_MAP_BYTES = 16 * 1024 * 1024
+export const fileTooLarge = (size) => (size > MAX_MAP_BYTES ? `That file is too large to be a map: the limit is ${MAX_MAP_BYTES / (1024 * 1024)} MB.` : null)
+
+// What deleting, importing, exporting and undoing a map said. `left` is the maps the server lists after the delete.
+export function deletedWords({ name, receiving }, left) {
+  const base = `Deleted ${name}. You can undo this for 10 minutes.`
+  if (!receiving) return base
+  const next = left.find((m) => m.receiving)
+  return next ? `${base} Lessons are now saved in ${next.name}.` : `${base} No map receives lessons now: create one to teach again.`
+}
+export const importedWords = ({ name, steps }) => `Imported ${name} with ${many(steps, 'step', 'steps')}. `
+  + `${steps === 1 ? 'It is' : 'They are'} not confirmed on this machine until ${steps === 1 ? 'it has' : 'they have'} worked here.`
+export const exportedWords = (name, leftOut) => `Exported ${name} to a file.`
+  + (leftOut ? ` ${leftOut === 1 ? '1 step of a private program was' : `${leftOut} steps of private programs were`} left out.` : '')
+export const restoredWords = (name) => `${name} is back, with its place and its switch.`
+
 // The rows the one filter keeps: the node panel's rule, on the step's name, its tags and the programs it is learned for.
 export const knowledgeList = (rows, query) => rows.filter((row) => searchMatches(query, row.name, [...row.tags, ...row.technologies.map((t) => appLabel(t.app))]))
 
