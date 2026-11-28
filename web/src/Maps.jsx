@@ -212,12 +212,12 @@ export default function Maps({ onChanged }) {
 // The question before a delete. It floats over the screen, so asking moves nothing; Escape and Cancel leave everything as it is.
 function DeleteQuestion({ map, onExport, onDelete, onCancel }) {
   const first = useRef(null)
-  const box = useRef(null)
+  const panel = useRef(null)
   useEffect(() => first.current?.focus(), [])
   function keys(e) {
     if (e.key === 'Escape') { e.stopPropagation(); onCancel(); return }
     if (e.key !== 'Tab') return
-    const buttons = [...box.current.querySelectorAll('button')]
+    const buttons = [...panel.current.querySelectorAll('button')]
     const at = buttons.indexOf(document.activeElement)
     const next = buttons[(at + (e.shiftKey ? buttons.length - 1 : 1)) % buttons.length]
     e.preventDefault()
@@ -226,7 +226,7 @@ function DeleteQuestion({ map, onExport, onDelete, onCancel }) {
   return (
     <div className="scrim" onClick={onCancel}>
       <div className="map-question" role="alertdialog" aria-modal="true" aria-labelledby="map-question-title" aria-describedby="map-question-text"
-        ref={box} onClick={(e) => e.stopPropagation()} onKeyDown={keys}>
+        ref={panel} onClick={(e) => e.stopPropagation()} onKeyDown={keys}>
         <h2 id="map-question-title">Delete {map.name}?</h2>
         <p id="map-question-text">Its steps leave Knowledge and the node panel, and your flows keep their nodes. You can undo this for 10 minutes. Export it first to keep a copy.</p>
         <div className="map-question-buttons">
