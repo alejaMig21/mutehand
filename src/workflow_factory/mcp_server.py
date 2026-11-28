@@ -10,8 +10,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
-from workflow_factory import flows, recipes, tutor
+from workflow_factory import content_report, flows, recipes, tutor
 from workflow_factory.agent_desktop import AgentDesktop, AgentDesktopError
 from workflow_factory.dataops import OPS
 from workflow_factory.desktop import Desktop
@@ -152,6 +153,16 @@ def build_server(user_db: Path, desktop_for: Callable[[str], Desktop], factory_d
         text (words that start a word of the name or tags; capitals and accents do not matter). A private technology's
         steps are only counted, never named."""
         return tutor.known_steps(user_db, technology, tag, query)
+
+    @server.tool(name="describe_map")
+    def describe_map(map: str) -> dict:
+        """Everything one knowledge map contains, by the map's name (or id; the default map is "default"): the programs
+        with their versions, the step names with their tags, the size of each stored image, how many secret references
+        it holds and every stored text field. A private technology's steps are only counted, never named or shown."""
+        try:
+            return content_report.describe(user_db, map)
+        except ValueError as error:
+            raise ToolError(str(error)) from None  # a plain error would reach the tutor without its text
 
     @server.tool(name="list_node_kinds")
     def list_node_kinds() -> dict:
