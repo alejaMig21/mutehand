@@ -17,6 +17,9 @@ The tools, with their arguments (`?` marks an optional one):
 - Consent and doubts: `record_consent(app, control, action)`, `list_open_doubts()`,
   `answer_doubt(app, doubt_id, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?)`.
 - Recipes: `save_recipe(name, holes)`, `list_recipes()`, `apply_recipe(app, recipe, fills?)`, `mark_step_known(app, recipe, hole, step)`.
+- Maps: `describe_map(map)` lists everything one map holds (the map's name, or `default`): programs and versions, step names and tags,
+  the size of each stored image, the count of secret references and every stored text field. A private program is only counted there.
+  Use it to show the person what a map contains before they approve or share it.
 - Flows: `list_known_steps(technology?, tag?, query?)`, `list_node_kinds()`, `create_flow(title, nodes, edges?)`, `flow_status(flow_id)`.
 
 `app` is the program's process name (the technology). There is no `force`, no screenshot and no way to read a secret: do not look for one.

@@ -61,3 +61,8 @@ def test_runs_on_the_harness_are_dated_today_so_a_new_run_is_never_older_than_a_
     db = served_data(tmp_path, "everyday")
     today = datetime.now(UTC).date().isoformat()
     assert {run["at"][:10] for run in last_runs(db).values()} == {today}  # the stand-in desktop's clock was fixed in 2026-01-01
+
+
+def test_the_first_day_variant_with_a_step_holds_exactly_one_step_and_no_flow(tmp_path):
+    db = served_data(tmp_path, "first-day-step")
+    assert [s.name for s in list_steps(db)] == ["open-menu"] and not list_flows(db, None)

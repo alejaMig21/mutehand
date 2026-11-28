@@ -184,4 +184,6 @@ def test_no_tutor_tool_creates_deletes_or_switches_a_map(tmp_path):
     tools = listed_tools(tutor_server(tmp_path, FakeDesktop(controls=[])))
     names = [t.name for t in tools] + [p for t in tools for p in t.input_schema.get("properties", {})]
 
-    assert [n for n in names if "map" in n.lower()] == []
+    # describe_map only reads: what a map holds is told, a map is never made, removed or switched by a tool
+    assert [n for n in names if "map" in n.lower() and n not in ("describe_map", "map")] == []
+    assert [n for n in names if any(word in n.lower() for word in ("create_map", "delete_map", "switch", "enable", "receiving"))] == []

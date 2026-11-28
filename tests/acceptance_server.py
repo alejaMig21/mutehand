@@ -1,7 +1,7 @@
 """The finished editor on a made-up person's data, for persona testers: no real desktop, mouse, clipboard, database or
 Windows scheduler is ever touched.
 
-    uv run python tests/acceptance_server.py <first-day|everyday|many-apps> <state-dir>
+    uv run python tests/acceptance_server.py <first-day|first-day-step|everyday|many-apps> <state-dir>
 
 Prints `READY http://127.0.0.1:<port>` and serves until killed. Open `<url>/#token=acceptance-token`. The state dir
 must not hold a database yet and its path must be short (Windows limits a scheduled command to 261 characters).
@@ -142,12 +142,17 @@ def first_day(db, server):
     pass
 
 
+def first_day_with_a_step(db, server):
+    """The first day of someone whose map already holds one step: Home offers New flow, nothing else exists yet."""
+    save_step(db, step("open-menu", "Open the menu"))
+
+
 def data_folder_present(state: Path) -> bool:
     """The folder is what a cleanup can delete; the first day creates no database in it, so the folder is what is watched."""
     return state.is_dir()
 
 
-DATASETS = {"first-day": first_day, "everyday": everyday, "many-apps": many_apps}
+DATASETS = {"first-day": first_day, "first-day-step": first_day_with_a_step, "everyday": everyday, "many-apps": many_apps}
 
 
 def main(argv):

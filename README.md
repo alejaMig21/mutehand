@@ -58,7 +58,7 @@ and a first-day guide shows what to do with nothing taught. The tutor can also b
 (`list_known_steps`, `list_node_kinds`, `create_flow`, `flow_status`): `create_flow` saves it even when a step is not taught on the
 node's technology yet and lists those `missing_lessons`. Steps, tags and nodes with a technology are the model of version 2
 (`docs/adr/0007-*.md`); components (flows used as nodes with declared inputs and outputs) come in a later phase.
-The persona harness (`uv run python tests/acceptance_server.py <first-day|everyday|many-apps> <dir>`) serves made-up data in that model. Tests: `uv run pytest -q`, plus opt-in `-m web` (headless browser)
+The persona harness (`uv run python tests/acceptance_server.py <first-day|first-day-step|everyday|many-apps> <dir>`) serves made-up data in that model. Tests: `uv run pytest -q`, plus opt-in `-m web` (headless browser)
 and `-m live` (real apps; `tests/test_live_excel.py` and `test_live_word.py` need `WF_LIVE_EXCEL=1` / `WF_LIVE_WORD=1`). No lessons are
 taught yet; the data folder starts empty. The example flow Vivaldi -> Word -> Telegram is not built (research in `docs/research/17` to `19`).
 

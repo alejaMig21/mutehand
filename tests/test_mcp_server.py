@@ -15,7 +15,7 @@ EXPECTED_TOOLS = {
     "observe_app", "mark_app_private", "set_study_order", "study_status", "teach_step", "teach_lesson",  # teach_lesson: old name
     "list_open_doubts", "answer_doubt", "record_consent",
     "save_recipe", "list_recipes", "apply_recipe", "mark_step_known",
-    "list_known_steps", "create_flow", "flow_status", "list_node_kinds",  # building a flow from a description
+    "list_known_steps", "describe_map", "create_flow", "flow_status", "list_node_kinds",  # building a flow from a description
 }
 FORBIDDEN = ("force", "trace", "screenshot", "debug")
 
