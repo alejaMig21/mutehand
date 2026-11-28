@@ -18,7 +18,10 @@ export default function Maps({ onChanged }) {
   const [busy, setBusy] = useState(false)
   const focusAfter = useRef(null) // a moved map keeps the focus on its own button, wherever the list put it
 
-  const maps = Array.isArray(load.data) ? load.data : []
+  // what the server answered to the last change, shown at once; the list read again takes over from it
+  const [answered, setAnswered] = useState(null)
+  useEffect(() => setAnswered(null), [load.data])
+  const maps = answered ?? (Array.isArray(load.data) ? load.data : [])
   const base = maps.filter((m) => m.origin === 'default')
   const mine = maps.filter((m) => m.origin !== 'default')
 
@@ -34,14 +37,15 @@ export default function Maps({ onChanged }) {
     const find = (direction) => document.querySelector(`[data-testid="map-${direction}-${kept.name}"]`)
     const wanted = find(kept.direction)
     ;(wanted?.getAttribute('aria-disabled') === 'true' ? find(kept.direction === 'up' ? 'down' : 'up') : wanted)?.focus()
-  }, [load.data])
+  }, [maps])
 
   async function change(path, options, words, extra) {
     if (busy) return false
     setBusy(true)
     setProblem('')
     try {
-      await api(path, options)
+      const result = await api(path, options)
+      if (Array.isArray(result)) setAnswered(result)
       reload()
       onChanged(words, extra)
       return true
