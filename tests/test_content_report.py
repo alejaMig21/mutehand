@@ -89,20 +89,86 @@ def test_the_report_of_a_private_technology_counts_and_never_shows_what_was_read
     assert {"precondition", "effect", "control_name"} <= set(report["text_fields"])  # field names only, never values
 
 
-def test_the_fingerprint_is_stable_and_changes_with_any_part_of_the_report(tmp_path):
+def test_the_fingerprint_is_stable_and_changes_with_a_tag(tmp_path):
     path = tmp_path / "m.db"
     write_step(path, step("save", "Save", app="excel.exe"))
-    first = fingerprint(map_report(path))
+    first = fingerprint(path)
 
-    assert fingerprint(map_report(path)) == first
+    assert fingerprint(path) == first
     add_tags_to(path, "save", "file")
-    assert fingerprint(map_report(path)) != first
+    assert fingerprint(path) != first
 
 
 def add_tags_to(path, name, tag):
     with sqlite3.connect(path) as db:
         db.execute(TAGS_SCHEMA)
         db.execute("INSERT INTO step_tags VALUES (?, ?)", (name, tag))
+
+
+# --- the approval covers the content, not the report ------------------------------------------------------
+
+def two_steps():
+    return [with_template(step("save", "Save", app="excel.exe"), 12, 20), step("open", "Open", app="word.exe")]
+
+
+def test_the_fingerprint_follows_the_content_whatever_the_row_order_the_file_layout_or_the_name(tmp_path):
+    first, second = tmp_path / "a.db", tmp_path / "other-name.db"
+    for each in two_steps():
+        write_step(first, each)
+    add_tags_to(first, "save", "file")
+    add_tags_to(first, "save", "mouse")
+    for each in reversed(two_steps()):  # another row order, and the file is made by another run
+        write_step(second, each)
+    add_tags_to(second, "save", "mouse")
+    add_tags_to(second, "save", "file")
+    with sqlite3.connect(second) as db:
+        db.execute("VACUUM")
+
+    assert fingerprint(first) == fingerprint(second)
+
+
+def test_an_image_swapped_for_another_of_the_same_size_is_not_the_approved_content(tmp_path, monkeypatch):
+    path = shipped(tmp_path, monkeypatch, with_template(step("save", "Save", app="excel.exe"), 12, 20))
+    approve(text_fields=("control_name",))
+    assert check_default_map() == []
+    report = map_report(path)
+
+    swapped = replace(step("save", "Save", app="excel.exe"),
+                      template=Template(anchor=Locator("pane", "Canvas"), pixels=picture(12, 20) ^ 1))  # one pixel byte differs
+    write_step(path, swapped)
+
+    assert map_report(path)["images"] == report["images"]  # the printed report cannot tell them apart
+    assert any("differs" in problem for problem in check_default_map())
+
+
+def test_a_capture_swapped_for_another_of_the_same_size_is_not_the_approved_content(tmp_path, monkeypatch):
+    path = shipped(tmp_path, monkeypatch, replace(step("save", "Save", app="excel.exe"), capture=picture(6, 6)))
+    approve(text_fields=("control_name",))
+
+    write_step(path, replace(step("save", "Save", app="excel.exe"), capture=picture(6, 6) ^ 1))
+
+    assert any("differs" in problem for problem in check_default_map())
+
+
+def test_a_changed_control_role_is_not_the_approved_content(tmp_path, monkeypatch):
+    path = shipped(tmp_path, monkeypatch, step("save", "Save", app="excel.exe"))
+    approve(text_fields=("control_name",))
+    assert check_default_map() == []
+
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE steps SET role = 'menuitem'")
+
+    assert any("differs" in problem for problem in check_default_map())
+
+
+def test_a_private_technologys_stored_content_is_part_of_the_fingerprint_though_the_report_hides_it(tmp_path, monkeypatch):
+    path = shipped(tmp_path, monkeypatch, step("open-chat", "Chat", app="telegram.exe"))
+    approve(text_fields=("control_name",))
+
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE steps SET role = 'pane'")
+
+    assert any("differs" in problem for problem in check_default_map())
 
 
 # --- the report through the tutor tools ---------------------------------------------------------------

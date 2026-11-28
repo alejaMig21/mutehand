@@ -3,8 +3,9 @@
 `map_report` lists everything a map holds: programs and versions, step names and tags, the size of every stored image, the
 count of secret references and every stored free-text field. For a private technology it only counts: nothing read from
 its screen (control names, values, images) is in the report. The default map ships with an approval file next to it
-that holds the fingerprint of the approved report and the names of the text fields the maintainer approved; the check
-fails when the map differs from that report, holds a secret reference, or holds a text field nobody approved.
+that holds the fingerprint of the approved content (every stored byte of every step and tag, not the printed
+report) and the names of the text fields the maintainer approved; the check fails when the map's content differs, holds a secret reference,
+or holds a text field nobody approved.
 
     uv run python -m workflow_factory.content_report check-default-map
     uv run python -m workflow_factory.content_report approve-default-map [--text-fields precondition control_name]
@@ -118,9 +119,19 @@ def describe(user_db: Path, which: str) -> dict:
     return map_report(found.path, private_apps(user_db), found.name)
 
 
-def fingerprint(report: dict) -> str:
-    """A stable hash of the report: the same content gives the same text on any machine. The map's name is not content."""
-    canonical = json.dumps({k: v for k, v in report.items() if k != "map"}, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+def fingerprint(path: Path) -> str:
+    """A stable hash of everything a map stores about its steps: every column of every step row, image bytes included, and
+    every tag, in canonical order. The same content gives the same text whatever the row order, the row ids, the file layout
+    or the map's name. The printed report is for reading; this is what the approval binds to."""
+    db = read_only(path)
+    steps, tags = [], []
+    if db is not None:
+        with closing(db):
+            db.row_factory = sqlite3.Row
+            steps = [{k: v.hex() if isinstance(v, bytes) else v for k, v in dict(r).items()} for r in _select(db, "SELECT * FROM steps")]
+            tags = [list(r) for r in _select(db, "SELECT name, tag FROM step_tags")]
+    steps.sort(key=lambda row: (row["app"], row["name"]))
+    canonical = json.dumps({"steps": steps, "tags": sorted(tags)}, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
@@ -141,7 +152,7 @@ def approve(map_path: Path | None = None, text_fields: Sequence[str] = ()) -> Pa
     the report and accepts exactly those."""
     path = Path(map_path) if map_path else default_map_path()
     target = approval_path(path)
-    target.write_text(json.dumps({"fingerprint": fingerprint(_shipped_report(path)), "text_fields": sorted(text_fields)}, indent=2) + "\n",
+    target.write_text(json.dumps({"fingerprint": fingerprint(path), "text_fields": sorted(text_fields)}, indent=2) + "\n",
                       encoding="utf-8")
     return target
 
@@ -160,8 +171,8 @@ def check_default_map(map_path: Path | None = None) -> list[str]:
     unapproved = sorted(set(report["text_fields"]) - set(approval.get("text_fields", [])))
     if unapproved:
         problems.append(f"the map holds text fields nobody approved: {', '.join(unapproved)}")
-    if approval.get("fingerprint") != fingerprint(report):
-        problems.append("the map's content differs from the approved report: read the report again and approve it")
+    if approval.get("fingerprint") != fingerprint(path):
+        problems.append("the map's content differs from the approved content: read the report again and approve it")
     return problems
 
 
