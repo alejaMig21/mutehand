@@ -344,8 +344,15 @@ def unused_name(user_db: Path, wanted: str, fallback: str) -> str:
 # A deleted map waits here, whole (its file stays where it is), until it is undone: the registry row as it was.
 # ponytail: kept for good like deleted flows, and its file stays on disk; purge by age if either grows.
 TRASH = ("CREATE TABLE IF NOT EXISTS map_trash (id TEXT PRIMARY KEY, name TEXT NOT NULL, origin TEXT NOT NULL, enabled INTEGER NOT NULL, "
-         "position INTEGER NOT NULL, receiving INTEGER NOT NULL, created TEXT NOT NULL, file TEXT, deleted_at TEXT NOT NULL)")
+         "position INTEGER NOT NULL, receiving INTEGER NOT NULL, created TEXT NOT NULL, file TEXT, "
+         "deleted_at TEXT NOT NULL, successor TEXT)")
 TRASHED = "id, name, origin, enabled, position, receiving, created, file"
+
+
+def _trash(db: sqlite3.Connection) -> None:
+    db.execute(TRASH)
+    if "successor" not in {row[1] for row in db.execute("PRAGMA table_info(map_trash)")}:  # a trash made before this column
+        db.execute("ALTER TABLE map_trash ADD COLUMN successor TEXT")
 
 
 def delete_map(user_db: Path, map_id: str) -> None:
@@ -356,23 +363,27 @@ def delete_map(user_db: Path, map_id: str) -> None:
         raise ValueError("The default map cannot be deleted: it ships with Mutehand. You can switch it off.")
     with closing(sqlite3.connect(user_db, isolation_level=None, timeout=30)) as db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute(TRASH)
-        db.execute(f"INSERT OR REPLACE INTO map_trash SELECT {TRASHED}, ? FROM maps WHERE id = ?", (_now(), map_id))
+        _trash(db)
+        db.execute(f"INSERT OR REPLACE INTO map_trash ({TRASHED}, deleted_at) SELECT {TRASHED}, ? FROM maps WHERE id = ?", (_now(), map_id))
         db.execute("DELETE FROM maps WHERE id = ?", (map_id,))
         if found.receiving:
             db.execute("UPDATE maps SET receiving = 1 WHERE id = (SELECT id FROM maps WHERE origin = ? AND enabled = 1 "
                        "ORDER BY position DESC LIMIT 1)", (MINE,))
+            # the registry remembers who took over by itself: an undo gives lessons back only while that one still has them
+            db.execute("UPDATE map_trash SET successor = (SELECT id FROM maps WHERE receiving = 1) WHERE id = ?", (map_id,))
         db.execute("COMMIT")
 
 
 def restore_map(user_db: Path, map_id: str) -> Map:
     """Undo `delete_map`: the map comes back in its place with its switch. It receives lessons again only when no other map
-    does. A name taken meanwhile is numbered. KeyError when nothing was deleted under that identifier."""
+    does, or when the one that took over by itself still does. A name taken meanwhile is numbered.
+    KeyError when nothing was deleted under that identifier."""
     ensure(user_db)
     with closing(sqlite3.connect(user_db, isolation_level=None, timeout=30)) as db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute(TRASH)
+        _trash(db)
         row = db.execute(f"SELECT {TRASHED} FROM map_trash WHERE id = ?", (map_id,)).fetchone()
+        successor = db.execute("SELECT successor FROM map_trash WHERE id = ?", (map_id,)).fetchone()[0] if row else None
         if row is None:
             db.execute("ROLLBACK")
             raise KeyError(map_id)
@@ -380,9 +391,12 @@ def restore_map(user_db: Path, map_id: str) -> Map:
         name = unused_name(user_db, name, name)
         if db.execute("SELECT 1 FROM maps WHERE position = ?", (position,)).fetchone():
             db.execute("UPDATE maps SET position = position + 1 WHERE position >= ?", (position,))
-        none_receives = db.execute("SELECT 1 FROM maps WHERE receiving = 1").fetchone() is None
+        current = db.execute("SELECT id FROM maps WHERE receiving = 1").fetchone()
+        gets_lessons = bool(receiving) and (current is None or current[0] == successor)
+        if gets_lessons:
+            db.execute("UPDATE maps SET receiving = 0")
         db.execute("INSERT INTO maps VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                   (id_, name, origin, enabled, position, int(bool(receiving) and none_receives), created, file))
+                   (id_, name, origin, enabled, position, int(gets_lessons), created, file))
         db.execute("DELETE FROM map_trash WHERE id = ?", (map_id,))
         db.execute("COMMIT")
     return named_map(user_db, map_id)
@@ -396,7 +410,7 @@ def recently_deleted(user_db: Path, now: datetime | None = None) -> list[dict]:
     ensure(user_db)
     since = ((now or datetime.now(UTC)) - UNDO_WINDOW).isoformat(timespec="seconds")
     with closing(sqlite3.connect(user_db)) as db:
-        db.execute(TRASH)
+        _trash(db)
         rows = db.execute(f"SELECT {TRASHED} FROM map_trash WHERE deleted_at >= ? ORDER BY deleted_at DESC, rowid DESC",
                           (since,)).fetchall()
     return [{"id": row[0], "name": row[1], "steps": step_count(_row_to_map(user_db, row))} for row in rows]

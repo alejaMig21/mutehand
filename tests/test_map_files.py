@@ -20,6 +20,7 @@ from workflow_factory.maps import (
     recently_deleted,
     restore_map,
     set_enabled,
+    set_receiving,
 )
 from workflow_factory.steps import (
     Endpoint,
@@ -258,13 +259,24 @@ def test_undoing_the_delete_of_the_receiving_map_makes_it_receive_again_when_no_
     assert by_id(db, source.id).receiving
 
 
-def test_undoing_after_another_map_took_over_lessons_does_not_take_them_back(tmp_path):
+def test_undoing_the_delete_gives_lessons_back_when_the_map_that_took_over_by_itself_still_has_them(tmp_path):
     db, source = a_map(tmp_path)
     taxes = create_named_map(db, "Taxes")
-    delete_map(db, source.id)  # Taxes receives now
+    delete_map(db, source.id)  # Taxes receives now, without the person choosing it
     restore_map(db, source.id)
 
-    assert by_id(db, taxes.id).receiving and not by_id(db, source.id).receiving
+    assert by_id(db, source.id).receiving and not by_id(db, taxes.id).receiving
+
+
+def test_undoing_the_delete_leaves_lessons_where_the_person_put_them_meanwhile(tmp_path):
+    db, source = a_map(tmp_path)
+    taxes = create_named_map(db, "Taxes")
+    other = create_named_map(db, "Other")
+    delete_map(db, source.id)  # Other or Taxes takes over by itself
+    set_receiving(db, taxes.id)  # then the person chooses
+    restore_map(db, source.id)
+
+    assert by_id(db, taxes.id).receiving and not by_id(db, source.id).receiving and not by_id(db, other.id).receiving
 
 
 def test_a_name_taken_while_the_map_was_deleted_is_numbered_on_restore(tmp_path):
