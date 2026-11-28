@@ -174,18 +174,19 @@ def test_a_start_the_server_refuses_is_said_on_the_row(tmp_path, status, words):
         assert run_button(page, "morning").inner_text().strip() == "Run now" and not desktop.clicks
 
 
-def test_a_flow_whose_step_lives_in_a_map_that_is_off_says_which_map_on_its_row(tmp_path):
+def test_a_flow_whose_step_lives_in_a_map_that_is_off_is_not_ready_and_nothing_runs(tmp_path):
     from workflow_factory.maps import list_maps, set_enabled
 
     write_step(tmp_path / "factory.db", step("print-it", "Print", origin="factory"))  # the default map
     save_step(tmp_path / "user.db", step("open-menu", "Alpha"))
     put_flow(tmp_path, "morning", "Morning report", "open-menu", "print-it")
-    default = next(m for m in list_maps(tmp_path / "user.db") if m.origin == "default")
-    set_enabled(tmp_path / "user.db", default.id, False)
     with home(tmp_path) as (page, desktop):
-        run_button(page, "morning").click()
-        row(page, "morning").get_by_role("alert").filter(has_text=re.compile(f"'print-it'.*{default.name}.*switched off")).wait_for()
-        assert not desktop.clicks  # nothing was touched, not even the step whose map is on
+        assert run_button(page, "morning").get_attribute("aria-disabled") in (None, "false")  # both maps on: ready
+        set_enabled(tmp_path / "user.db", next(m.id for m in list_maps(tmp_path / "user.db") if m.origin == "default"), False)
+        page.reload()
+        run_button(page, "morning").wait_for()
+        page.wait_for_function("() => document.querySelector('[data-testid=run-now-morning]').getAttribute('aria-disabled') === 'true'")
+        assert not desktop.clicks
 
 
 def test_a_run_that_cannot_reach_the_app_says_so_without_the_apps_words(tmp_path):
