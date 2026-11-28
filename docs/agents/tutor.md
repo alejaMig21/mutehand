@@ -64,8 +64,11 @@ A step is used by nodes. Name it as the node should read: a verb and what it act
   others, each with its own measured effect. Name by what it does so one name serves every program. The `action` is the step's,
   not the locator's: a known name taught with a different action is refused with `action_differs` before touching the app; give that action its own name.
 - A taught step is saved in the **receiving map** (the person's own knowledge map that receives lessons), never in the default map.
-  With none, `teach_step` answers `no_receiving_map` with a message before touching the app: pass that message to the person, who
-  creates a map in Knowledge; you never create, switch or delete maps. `list_known_steps` reads across every enabled map.
+  A `saved` answer names it in `map`: tell the person where the step went. With none (or one that is switched off), `teach_step`
+  answers `no_receiving_map` with a message before touching the app: pass that message to the person, who creates or switches on a
+  map in Knowledge and then asks you again. The person manages maps there; you never create, switch or delete one, and no tool does.
+  `list_known_steps` reads across the enabled maps only and shows the origin: `maps` gives, for each technology of a step, the name
+  of the map its locator comes from (a step on several programs is one entry). A private program's steps are only counted.
 - Pattern tags (the `tags` argument, optional: `file`, `mouse`, `text`) say what kind of step it is, so the editor's filter finds it. They are kept by name and merged when the step
   is taught on another app. Technology tags are never given: they are the apps the step was taught on.
 - The measured effect is the one you expected. An unexpected effect is a doubt, not a success: tell the person.

@@ -19,7 +19,7 @@ from pathlib import Path
 from workflow_factory.consent import Consent, effective_sensitivity, grant_consent, is_permitted, scope_of
 from workflow_factory.desktop import Desktop, plain_app
 from workflow_factory.flow import TEXT_ACTIONS, effect_of, select
-from workflow_factory.maps import NoReceivingMap, receiving_map
+from workflow_factory.maps import NoReceivingMap, list_maps, receiving_map
 from workflow_factory.queue import answer_doubt, list_doubts
 from workflow_factory.steps import (
     Derived,
@@ -114,8 +114,11 @@ def known_steps(user_db: Path, technology: str | None = None, tag: str | None = 
     """What the apprentice knows, one entry per step name: name, action, pattern tags, technologies and state (trusted
     if any technology's step is). The filters combine: a technology it has a locator for, a pattern or technology tag,
     and the search rule on name and tags. A private technology's steps are only counted, in a last {"private", "count"}
-    entry, and only when no tag or text is asked for (they have none to match)."""
+    entry, and only when no tag or text is asked for (they have none to match). `maps` says, for each technology, the
+    name of the map its locator comes from (the top enabled map that holds it); only enabled maps are read."""
     steps = list_steps(user_db, light=True)
+    map_names = {m.id: m.name for m in list_maps(user_db)}
+    shown = app_names(user_db)
     private = private_apps(user_db)
     context, reports = step_context(user_db, steps, private), step_reports(user_db, steps)
     wanted = plain_app(technology) if technology else None
@@ -134,7 +137,9 @@ def known_steps(user_db: Path, technology: str | None = None, tag: str | None = 
         if (tag is None or words(tag) in [words(t) for t in [*tags, *technologies]]) \
                 and (not query or search_matches(query, name, [*tags, *technologies])):
             states = [state for _, state in rows]
+            origins = {shown.get(plain_app(step.app), step.app): map_names.get(step.map_id, "") for step, _ in rows}
             entries.append({"name": name, "action": rows[0][0].action, "tags": tags, "technologies": technologies,
+                            "maps": origins,
                             "state": str(Status.TRUSTED) if Status.TRUSTED in states else states[0]})
     # names known only on private technologies; with a technology asked for, that technology's own steps
     count = len(hidden if wanted else hidden - context.keys())
@@ -235,7 +240,7 @@ def teach_step(
     source control), a destination control `to` (default: the source) and `to_point` (a fraction of the destination);
     they are checked before the app is touched."""
     try:
-        receiving_map(user_db)
+        receiving = receiving_map(user_db)
     except NoReceivingMap as refusal:
         return {"status": "no_receiving_map", "message": str(refusal)}
     if not _points_ok(action, point, to, to_point):
@@ -302,7 +307,8 @@ def teach_step(
     # no effect a run could contradict: nothing was done, or what a selection changes depends on what is selected
     taught = "" if action in TEXT_ACTIONS or action == "select" else str(effect)
     save_step(user_db, replace(candidate, sensitive=category, effect=taught, frame=desktop.frame()))
-    return {"status": "saved", "step": name, "effect": str(effect), "tags": add_tags(user_db, name, tags or [])}
+    return {"status": "saved", "step": name, "effect": str(effect), "tags": add_tags(user_db, name, tags or []),
+            "map": receiving.name}
 
 
 def list_open_doubts(user_db: Path) -> list[dict]:
