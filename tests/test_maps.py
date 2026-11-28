@@ -223,14 +223,16 @@ def test_a_node_whose_map_is_off_is_refused_before_anything_is_touched_and_names
     assert [m.name for m in holders(user_db, "paint.exe", "open-menu", enabled_only=False)] == [default.name]
 
 
-def test_the_map_shipped_in_the_package_is_there_and_empty_for_now(tmp_path, monkeypatch):
+def test_the_map_shipped_in_the_package_is_there_on_and_holds_the_approved_text_editing_steps(tmp_path, monkeypatch):
     monkeypatch.delenv("WORKFLOW_FACTORY_DEFAULT_MAP")  # the autouse stand-in is off: this is the real packaged file
     user_db = tmp_path / "user.db"
 
     default = next(m for m in list_maps(user_db) if m.origin == "default")
 
     assert default.path.name == "default_map.db" and default.path.exists() and default.enabled
-    assert list_steps(user_db) == []
+    steps = list_steps(user_db)
+    assert {s.name for s in steps} >= {"Type text", "Paste text", "Bold", "Italic", "Save", "Set file name", "Confirm save"}
+    assert {s.app for s in steps} == {"notepad.exe", "winword.exe"}  # one step, a locator per program
 
 
 def test_a_copy_of_the_default_map_keeps_its_steps_not_confirmed_until_they_work_here_and_what_is_taught_into_it_is_confirmed(
