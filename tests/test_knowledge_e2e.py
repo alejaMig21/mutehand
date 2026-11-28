@@ -12,8 +12,16 @@ from test_market2_e2e import reread
 
 from workflow_factory import Sensitivity, grant_consent, reject_step, run_flow, save_step
 from workflow_factory.consent import consents
-from workflow_factory.maps import create_map
-from workflow_factory.steps import add_tags, list_steps, record_app_name, revalidate_changed_versions, step_report, write_step
+from workflow_factory.maps import copy_map, create_map, list_maps, set_enabled
+from workflow_factory.steps import (
+    add_tags,
+    list_steps,
+    record_app_name,
+    record_outcome,
+    revalidate_changed_versions,
+    step_report,
+    write_step,
+)
 from workflow_factory.tutor import is_private, mark_private
 
 from fake_desktop import FakeDesktop, step, use_default_map
@@ -122,6 +130,28 @@ def test_a_step_opens_program_by_program_with_its_state_blocked_first_and_the_ma
         assert "Not confirmed on this machine" in excel.get_by_test_id("not-confirmed-excel.exe").inner_text()
         assert technology(card, "paint.exe").get_by_test_id("not-confirmed-paint.exe").count() == 0
         assert "From My knowledge" in technology(card, "paint.exe").inner_text()
+
+
+def test_a_copy_of_the_default_map_keeps_the_mark_until_a_step_has_worked_here(tmp_path, monkeypatch):
+    default = tmp_path / "default.db"
+    write_step(default, step("Save", "Save as", app="excel.exe", origin="factory"))
+    use_default_map(monkeypatch, default)
+    db = tmp_path / "user.db"
+    copy = copy_map(db, next(m for m in list_maps(db) if m.origin == "default").id, "Excel copy")
+    set_enabled(db, next(m for m in list_maps(db) if m.origin == "default").id, False)  # the copy is where the step comes from
+    with home(tmp_path) as (page, _):
+        knowledge_screen(page)
+        card = open_step(page, "Save")
+        excel = technology(card, "excel.exe")
+        assert f"From {copy.name}" in excel.inner_text()
+        assert "Not confirmed on this machine" in excel.get_by_test_id("not-confirmed-excel.exe").inner_text()
+
+        record_outcome(db, next(s for s in list_steps(db) if s.name == "Save"), True)
+        step_row(page, "Save").click()  # close the detail and open it again: it is read anew
+        page.get_by_test_id("step-card-Save").wait_for(state="detached")
+        card = open_step(page, "Save")
+
+        assert technology(card, "excel.exe").get_by_test_id("not-confirmed-excel.exe").count() == 0
 
 
 def test_a_blocked_step_says_why_and_is_allowed_again_in_place_without_moving_the_others(tmp_path):

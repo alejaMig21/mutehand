@@ -17,7 +17,17 @@ import numpy as np
 
 from workflow_factory.desktop import FRAME_FIELDS, AppKey, Frame, plain_app
 from workflow_factory.legacy import add_text_column, migrate_names
-from workflow_factory.maps import DEFAULT, IMPORTED, layers, list_maps, read_only, receiving_map, writable_files
+from workflow_factory.maps import (
+    DEFAULT,
+    IMPORTED,
+    borrowed_steps,
+    layers,
+    list_maps,
+    read_only,
+    receiving_map,
+    taught_here,
+    writable_files,
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS steps (
@@ -306,7 +316,9 @@ def _prepare(db: sqlite3.Connection, *schemas: str) -> None:
 def save_step(user_db: Path, step: Step) -> None:
     """Teaching saves into the receiving map, never into the default one. NoReceivingMap when there is none."""
     validate_step(step)
-    write_step(receiving_map(user_db).path, step)
+    receiving = receiving_map(user_db)
+    write_step(receiving.path, step)
+    taught_here(user_db, receiving.id, step.app, step.name)
 
 
 def write_step(map_path: Path, step: Step) -> None:
@@ -540,6 +552,7 @@ def step_reports(user_db: Path, steps: list[Step]) -> list[dict]:
             "SELECT app, name, local_successes, local_failures, rejected, restored, why FROM step_state")}
         seen = dict(db.execute("SELECT app, version FROM app_seen"))
     borrowed = {m.id for m in list_maps(user_db) if m.origin in (DEFAULT, IMPORTED)}
+    copied = borrowed_steps(user_db)
     reports = []
     for step in steps:
         *state, why = states.get((step.app, step.name), (0, 0, False, False, None))
@@ -552,7 +565,7 @@ def step_reports(user_db: Path, steps: list[Step]) -> list[dict]:
             "confidence": round(confidence(successes, failures), 2),
             "why": json.loads(why) if status == Status.REJECTED and why else None,
             # derived, not stored: learned elsewhere (default or imported map) and not yet worked on this machine
-            "not_confirmed": step.map_id in borrowed and state[0] == 0,
+            "not_confirmed": (step.map_id in borrowed or (step.map_id, step.app, step.name) in copied) and state[0] == 0,
         })
     return reports
 

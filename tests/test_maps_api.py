@@ -9,7 +9,7 @@ from test_mcp_server import ask, payload
 
 from workflow_factory import Flow, Node, find_step, list_steps, save_step
 from workflow_factory.api import ApiServer
-from workflow_factory.maps import holders, list_maps, set_enabled
+from workflow_factory.maps import copy_map, holders, list_maps, set_enabled
 from workflow_factory.mcp_server import build_server
 from workflow_factory.steps import write_step
 from workflow_factory.tutor import known_steps
@@ -66,6 +66,25 @@ def test_a_step_from_the_default_map_is_reported_not_confirmed_until_it_has_work
     write_step(tmp_path / "factory.db", step("open-menu", "Factory menu", origin="factory", effect="revealed"))
     record_outcome(user_db, find_step(user_db, "paint.exe", "open-menu"), True)
     assert step_report(user_db, find_step(user_db, "paint.exe", "open-menu"))["not_confirmed"] is False
+
+
+def test_the_detail_of_a_step_in_a_copy_of_the_default_map_says_it_is_not_confirmed_until_it_has_worked_here(tmp_path):
+    a_default_map_with_a_menu(tmp_path)
+    user_db = tmp_path / "user.db"
+    default = next(m for m in list_maps(user_db) if m.origin == "default")
+    copy_map(user_db, default.id, "Mine from default")
+    set_enabled(user_db, default.id, False)
+    server = ApiServer(user_db, None, lambda app: FakeDesktop(controls=[]), token="t")
+    server.start()
+    try:
+        technology = lambda: call(server, "/api/knowledge/open-menu", token="t")[1]["technologies"][0]  # noqa: E731
+        assert technology()["map"]["name"] == "Mine from default" and technology()["not_confirmed"] is True
+        from workflow_factory.steps import record_outcome
+
+        record_outcome(user_db, find_step(user_db, "paint.exe", "open-menu"), True)
+        assert technology()["not_confirmed"] is False
+    finally:
+        server.stop()
 
 
 # --- the tutor tools ----------------------------------------------------------------------------------------------------

@@ -9,6 +9,7 @@ from workflow_factory import Flow, Node, find_step, list_steps, run_flow, save_s
 from workflow_factory.flow import missing_locators
 from workflow_factory.maps import (
     NoReceivingMap,
+    copy_map,
     create_map,
     holders,
     list_maps,
@@ -230,3 +231,51 @@ def test_the_map_shipped_in_the_package_is_there_and_empty_for_now(tmp_path, mon
 
     assert default.path.name == "default_map.db" and default.path.exists() and default.enabled
     assert list_steps(user_db) == []
+
+
+def test_a_copy_of_the_default_map_keeps_its_steps_not_confirmed_until_they_work_here_and_what_is_taught_into_it_is_confirmed(
+        tmp_path, monkeypatch):
+    user_db = two_layers(tmp_path, monkeypatch)
+    default = next(m for m in list_maps(user_db) if m.origin == "default")
+
+    copy = copy_map(user_db, default.id)
+    set_enabled(user_db, default.id, False)
+    from_default = find_step(user_db, "paint.exe", "open-menu")
+    assert from_default.map_id == copy.id and step_report(user_db, from_default)["not_confirmed"] is True
+
+    save_step(user_db, step("brand-new", "New"))  # taught into the copy, which receives
+    assert step_report(user_db, find_step(user_db, "paint.exe", "brand-new"))["not_confirmed"] is False
+    save_step(user_db, step("open-menu", "Taught menu"))  # taught again over a copied step
+    assert step_report(user_db, find_step(user_db, "paint.exe", "open-menu"))["not_confirmed"] is False
+
+
+def test_a_copy_of_the_default_map_is_confirmed_by_a_success_here(tmp_path, monkeypatch):
+    user_db = two_layers(tmp_path, monkeypatch)
+    copy = copy_map(user_db, next(m for m in list_maps(user_db) if m.origin == "default").id)
+    found = find_step(user_db, "paint.exe", "open-menu")
+    assert found.map_id == copy.id
+
+    record_outcome(user_db, found, True)
+
+    assert step_report(user_db, found)["not_confirmed"] is False
+
+
+def test_a_copy_of_an_imported_map_and_a_copy_of_that_copy_keep_the_mark_and_a_copy_of_my_own_map_never_has_it(tmp_path):
+    user_db = tmp_path / "user.db"
+    save_step(user_db, step("mine-step", "Mine"))
+    imported = create_map(user_db, "From a friend", origin="imported")
+    write_step(imported.path, step("theirs", "Theirs"))
+
+    first = copy_map(user_db, imported.id)
+    second = copy_map(user_db, first.id)
+    save_step(user_db, step("later", "Later"))  # taught into the second copy
+    copy_map(user_db, next(m for m in list_maps(user_db) if m.name == "My knowledge").id)
+
+    set_enabled(user_db, imported.id, False)
+    set_enabled(user_db, first.id, False)
+    set_enabled(user_db, next(m for m in list_maps(user_db) if m.name == "My knowledge").id, False)
+    theirs = find_step(user_db, "paint.exe", "theirs")
+    assert theirs.map_id == second.id and step_report(user_db, theirs)["not_confirmed"] is True
+    assert step_report(user_db, find_step(user_db, "paint.exe", "later"))["not_confirmed"] is False
+    set_enabled(user_db, second.id, False)
+    assert step_report(user_db, find_step(user_db, "paint.exe", "mine-step"))["not_confirmed"] is False  # from the copy of my own map

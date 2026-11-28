@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS maps (
     file TEXT                         -- NULL for the default map; a name in the maps folder, or an absolute path
 )
 """
+# Steps whose content came from the default map or an import although the map that holds them is the person's own (a copy):
+# the "not confirmed on this machine" mark follows the content. Absent = the map's own origin decides.
+BORROWED = ("CREATE TABLE IF NOT EXISTS map_borrowed "
+            "(map_id TEXT NOT NULL, app TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (map_id, app, name))")
 DEFAULT, MINE, IMPORTED = "default", "mine", "imported"
 DEFAULT_ID = "default"
 DEFAULT_NAME = "Default knowledge"
@@ -279,8 +283,34 @@ def copy_map(user_db: Path, map_id: str, name: str = "") -> Map:
     if origin is not None:
         with closing(origin), closing(sqlite3.connect(made.path)) as target:
             origin.backup(target)
+    with closing(sqlite3.connect(user_db)) as db, db:
+        db.execute(BORROWED)
+        if source.origin == MINE:  # a copy of my own map inherits only what my map itself borrowed
+            db.execute("INSERT INTO map_borrowed SELECT ?, app, name FROM map_borrowed WHERE map_id = ?", (made.id, source.id))
+        else:
+            with closing(sqlite3.connect(made.path)) as copied:
+                keys = [(made.id, *row) for row in copied.execute("SELECT app, name FROM steps")] if _has_steps(copied) else []
+            db.executemany("INSERT INTO map_borrowed VALUES (?, ?, ?)", keys)
     set_receiving(user_db, made.id)
     return named_map(user_db, made.id)
+
+
+def _has_steps(db: sqlite3.Connection) -> bool:
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'steps'").fetchone() is not None
+
+
+def borrowed_steps(user_db: Path) -> set[tuple[str, str, str]]:
+    """(map id, technology, step name) of the steps that hold content learned elsewhere inside a map of the person's."""
+    with closing(sqlite3.connect(user_db)) as db:
+        db.execute(BORROWED)
+        return set(db.execute("SELECT map_id, app, name FROM map_borrowed"))
+
+
+def taught_here(user_db: Path, map_id: str, app: str, name: str) -> None:
+    """A step taught into a map is the person's own content from now on, whatever the map was copied from."""
+    with closing(sqlite3.connect(user_db)) as db, db:
+        db.execute(BORROWED)
+        db.execute("DELETE FROM map_borrowed WHERE map_id = ? AND app = ? AND name = ?", (map_id, app, name))
 
 
 def move_map(user_db: Path, map_id: str, direction: str) -> None:
