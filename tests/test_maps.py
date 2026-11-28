@@ -220,3 +220,13 @@ def test_a_node_whose_map_is_off_is_refused_before_anything_is_touched_and_names
     assert desktop.calls == []
     assert missing_locators(flow, user_db, "paint.exe") == [("b", "open-menu", "paint.exe")]
     assert [m.name for m in holders(user_db, "paint.exe", "open-menu", enabled_only=False)] == [default.name]
+
+
+def test_the_map_shipped_in_the_package_is_there_and_empty_for_now(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORKFLOW_FACTORY_DEFAULT_MAP")  # the autouse stand-in is off: this is the real packaged file
+    user_db = tmp_path / "user.db"
+
+    default = next(m for m in list_maps(user_db) if m.origin == "default")
+
+    assert default.path.name == "default_map.db" and default.path.exists() and default.enabled
+    assert list_steps(user_db) == []

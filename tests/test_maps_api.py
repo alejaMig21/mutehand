@@ -107,6 +107,23 @@ def test_with_no_receiving_map_the_tool_refuses_before_touching_the_app_and_says
     assert [s.name for s in list_steps(tmp_path / "user.db")] == ["other"]
 
 
+def test_applying_a_recipe_with_no_receiving_map_is_refused_before_anything_is_recorded(tmp_path):
+    from workflow_factory.queue import list_doubts
+    from workflow_factory.recipes import apply_recipe, save_recipe
+
+    user_db = tmp_path / "user.db"
+    save_step(user_db, step("other", "Other"))
+    with closing(sqlite3.connect(user_db)) as db, db:
+        db.execute("UPDATE maps SET receiving = 0")
+    save_recipe(user_db, "send", [{"hole": "go", "role": "button", "control_name": "Save"}])
+    desktop = FakeDesktop(controls=[button("Save")])
+
+    refused = apply_recipe(user_db, desktop, "send")
+
+    assert refused["status"] == "no_receiving_map" and "Knowledge" in refused["message"]
+    assert desktop.calls == [] and list_doubts(user_db) == []
+
+
 def test_the_listing_of_known_steps_reads_across_the_enabled_maps(tmp_path):
     a_default_map_with_a_menu(tmp_path)
     user_db = tmp_path / "user.db"
