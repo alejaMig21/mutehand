@@ -231,3 +231,8 @@ def save_flow_paint(db, flow, title=None):
     save_flow_on(db, flow, title, "paint.exe")
 
 
+def use_default_map(monkeypatch, path):
+    """Stand in for the map shipped inside the package: the lowest layer of every user database in this test."""
+    monkeypatch.setenv("WORKFLOW_FACTORY_DEFAULT_MAP", str(path))
+
+

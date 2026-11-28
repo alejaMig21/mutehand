@@ -158,7 +158,7 @@ def test_a_drag_destination_round_trips_through_the_step_store(tmp_path):
                            template=Template(anchor=CANVAS, pixels=TEMPLATE, min_score=0.9, max_attempts=2))
     save_step(user_db, drag_step(drag_to=destination))
 
-    stored = find_step(user_db, None, "paint.exe", "open-bin").drag_to
+    stored = find_step(user_db, "paint.exe", "open-bin").drag_to
 
     assert stored == destination and np.array_equal(stored.template.pixels, TEMPLATE)
 

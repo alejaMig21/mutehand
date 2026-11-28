@@ -108,7 +108,7 @@ def test_a_step_says_how_often_it_has_worked_and_whether_that_is_counted_at_all(
     db = tmp_path / "user.db"
     save_step(db, step("press", "Alpha", effect="revealed", factory_successes=2))
     save_step(db, step("write", "Beta", action="type_value"))  # nothing taught to compare with: never counted
-    press = find_step(db, None, "paint.exe", "press")
+    press = find_step(db, "paint.exe", "press")
     for success in (True, True, False):
         record_outcome(db, press, success, got="no_change")
     server = ApiServer(db, None, lambda app: None, token="secret-token")

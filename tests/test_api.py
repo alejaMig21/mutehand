@@ -7,7 +7,7 @@ import pytest
 
 from workflow_factory import Flow, Node, save_step
 from workflow_factory.api import ApiServer
-from workflow_factory.steps import add_tags
+from workflow_factory.steps import add_tags, write_step
 from workflow_factory.tutor import mark_private
 
 from fake_desktop import FakeDesktop, button, save_flow_on, step
@@ -121,8 +121,8 @@ def test_the_api_sends_no_cross_origin_permission(server):
 
 
 def test_the_palette_lists_steps_from_the_user_and_the_factory_with_the_user_shadowing(tmp_path):
-    save_step(tmp_path / "factory.db", step("open-menu", "Factory menu", origin="factory"))
-    save_step(tmp_path / "factory.db", step("save-file", "Save", origin="factory"))
+    write_step(tmp_path / "factory.db", step("open-menu", "Factory menu", origin="factory"))
+    write_step(tmp_path / "factory.db", step("save-file", "Save", origin="factory"))
     save_step(tmp_path / "user.db", step("open-menu", "My menu"))
     server = make_server(tmp_path)
     try:

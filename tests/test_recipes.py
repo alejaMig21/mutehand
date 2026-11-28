@@ -45,7 +45,7 @@ def test_a_recipe_taught_on_a_first_app_saves_one_step_per_hole_in_order(db):
     assert result["status"] == "applied" and [h["hole"] for h in result["holes"]] == ["open-chat", "compose", "send"]
     assert [recipe_bindings(db, "send-message", "telegram.exe")[h] for h in ("open-chat", "compose", "send")] == [
         "send-message-open-chat", "send-message-compose", "send-message-send"]
-    assert find_step(db, None, "telegram.exe", "send-message-send").locator == Locator("button", "Send message", None)
+    assert find_step(db, "telegram.exe", "send-message-send").locator == Locator("button", "Send message", None)
 
 
 def test_the_recipe_is_applied_to_a_second_app_by_teaching_only_the_controls_that_differ(db):
@@ -61,8 +61,8 @@ def test_the_recipe_is_applied_to_a_second_app_by_teaching_only_the_controls_tha
 
     assert result["status"] == "applied" and list_doubts(db) == []
     assert [c.name for c in desktop.clicks] == ["Open chat", "Type a message", "Send"]  # open-chat reused Telegram's control
-    assert find_step(db, None, "whatsapp.exe", "send-message-open-chat").locator.name == "Open chat"
-    assert find_step(db, None, "whatsapp.exe", "send-message-send").locator.name == "Send"
+    assert find_step(db, "whatsapp.exe", "send-message-open-chat").locator.name == "Open chat"
+    assert find_step(db, "whatsapp.exe", "send-message-send").locator.name == "Send"
 
 
 def test_a_hole_that_fails_on_the_new_app_leaves_a_doubt_that_names_it_and_stops_there(db):

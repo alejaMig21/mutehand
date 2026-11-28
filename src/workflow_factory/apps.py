@@ -35,19 +35,19 @@ def _matches(words: list[str], *texts: str, every: bool = True) -> bool:
     return (all if every else any)(word in text for word in words)
 
 
-def _known(user_db: Path, factory_db: Path | None) -> tuple[dict[str, str], list, list[dict]]:
+def _known(user_db: Path) -> tuple[dict[str, str], list, list[dict]]:
     """The spelling of every app that has a step or a permission, the light steps and each step's report."""
-    steps = list_steps(user_db, factory_db, light=True)
+    steps = list_steps(user_db, light=True)
     spelling: dict[str, str] = {}
     for app in [*(step.app for step in steps), *(consent.app for consent in consents(user_db))]:
         spelling.setdefault(plain_app(app), app)
     return spelling, steps, step_reports(user_db, steps)
 
 
-def app_rows(user_db: Path, factory_db: Path | None, query: str | None = None) -> list[dict]:
+def app_rows(user_db: Path, query: str | None = None) -> list[dict]:
     """The apps, those with something for the person first, then by name. With a query, only the apps it matches: by their
     name, or by a step (`found` names them; never for a private app, whose step names stay out of every search)."""
-    spelling, steps, reports = _known(user_db, factory_db)
+    spelling, steps, reports = _known(user_db)
     names, private, granted = app_names(user_db), private_apps(user_db), consents(user_db)
     words = _words(query or "")
 
@@ -81,7 +81,7 @@ def app_rows(user_db: Path, factory_db: Path | None, query: str | None = None) -
 def app_detail(user_db: Path, factory_db: Path | None, app: str) -> dict | None:
     """One app: its steps with the ones that have a problem first (and why a rejected one is), and each permission with the
     steps and flows that stop working if it is taken back. None when nothing is known under that name."""
-    spelling, steps, reports = _known(user_db, factory_db)
+    spelling, steps, reports = _known(user_db)
     key = plain_app(app)
     if key not in spelling:
         return None
@@ -89,6 +89,7 @@ def app_detail(user_db: Path, factory_db: Path | None, app: str) -> dict | None:
     hidden = is_private(user_db, app)
     shown = (lambda *names: handle(*names)) if hidden else (lambda *names: names[-1])  # what the browser gets for a name
     learned = [{"app": step.app, "name": shown(step.app, step.name), "state": report["state"],
+                "not_confirmed": report["not_confirmed"],  # learned elsewhere and not yet worked on this machine
                 "why": _why(report["why"], hidden) if report["state"] == str(Status.REJECTED) else None}
                for step, report in mine]
     learned.sort(key=lambda step: (step["state"] not in PROBLEMS, step["name"]))

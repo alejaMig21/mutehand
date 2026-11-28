@@ -12,6 +12,7 @@ from contextlib import closing
 from pathlib import Path
 
 from workflow_factory.desktop import Desktop, DesktopError
+from workflow_factory.maps import NoReceivingMap, receiving_map
 from workflow_factory.queue import Reason, record_doubt
 from workflow_factory.steps import ACTIONS, Locator, Sensitivity, find_step
 from workflow_factory.tutor import teach_step
@@ -115,7 +116,7 @@ def mark_step_known(user_db: Path, app: str, recipe: str, hole: str, step: str) 
     """The app already has a step for this hole: bind it without acting on the app."""
     if hole not in {h["hole"] for h in _recipe(user_db, recipe)["holes"]}:
         raise ValueError(f"recipe {recipe!r} has no hole {hole!r}")
-    if find_step(user_db, None, app, step) is None:
+    if find_step(user_db, app, step) is None:
         raise ValueError(f"{app} has no step named {step!r}")
     _bind(user_db, recipe, app, hole, step)
 
@@ -130,6 +131,10 @@ def apply_recipe(user_db: Path, desktop: Desktop, recipe_name: str, fills: dict 
     unknown = set(fills) - {hole["hole"] for hole in recipe["holes"]}
     if unknown:
         raise ValueError(f"recipe {recipe_name!r} has no hole {sorted(unknown)[0]!r}")
+    try:
+        receiving_map(user_db)  # nothing is taught, bound or recorded when no map can take the steps
+    except NoReceivingMap as refusal:
+        return {"status": "no_receiving_map", "message": str(refusal)}
     app = desktop.app_key().process
     with closing(_connect(user_db)) as db, db:
         db.execute("INSERT OR IGNORE INTO recipe_origin VALUES (?, ?)", (recipe_name, app))
@@ -144,7 +149,7 @@ def apply_recipe(user_db: Path, desktop: Desktop, recipe_name: str, fills: dict 
             continue
         locator = (Locator(fill["role"], fill["control_name"], fill.get("automation_id")) if fill
                    else Locator(hole["role"], hole["control_name"], hole["automation_id"]))
-        existing = find_step(user_db, None, app, bound[name] if name in bound and not fill else step_name)
+        existing = find_step(user_db, app, bound[name] if name in bound and not fill else step_name)
         if existing and (not fill or existing.locator == locator):
             _bind(user_db, recipe_name, app, name, existing.name)
             results.append({"hole": name, "status": "already_known", "step": existing.name})

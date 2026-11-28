@@ -122,7 +122,7 @@ def _run(args, desktop_for) -> int:
             print(f"warning: {error}", file=sys.stderr)
             hotkey = None
     try:
-        result = run_flow(flow, desktop_for, args.user_db, args.factory_db, context=context,
+        result = run_flow(flow, desktop_for, args.user_db, context=context,
                          fired=args.fired)
     except DesktopError as error:  # e.g. the app is not running: the code only, never screen text
         return _fail(args, flow.key, getattr(error, "code", "DESKTOP_ERROR"))

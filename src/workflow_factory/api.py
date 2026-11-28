@@ -49,6 +49,7 @@ from workflow_factory.flows import (
     trashed_ids,
 )
 from workflow_factory.knowledge import duplicate_flow
+from workflow_factory.maps import holders
 from workflow_factory.nodedata import present, single_node_flow, snapshot
 from workflow_factory.paths import default_user_db
 from workflow_factory.queue import (
@@ -159,19 +160,27 @@ class ApiServer:
         flow = load_flow(self.user_db, self.factory_db, flow_id)
         if flow is None:
             return 404, None
-        untaught = missing_locators(flow, self.user_db, self.factory_db)
+        untaught = missing_locators(flow, self.user_db)
         if untaught:  # a recipe's hole nobody filled is just a step that was never taught
-            names = ", ".join(f"'{step}' for {plain_app(tech)}" if tech else f"'{step}' (it names no program)"
-                              for _, step, tech in untaught)
-            raise ValueError(f"This flow will not start: {names} {'has' if len(untaught) == 1 else 'have'} not been taught "
-                             "yet. An agent teaches it in a chat.")
+            off, never = [], []  # a step that only a switched-off map holds is named with that map
+            for _, step, tech in untaught:
+                where = holders(self.user_db, tech, step, enabled_only=False) if tech else []
+                if where:
+                    off.append(f"'{step}' for {plain_app(tech)} is in the map '{where[0].name}', which is switched off")
+                else:
+                    never.append(f"'{step}' for {plain_app(tech)}" if tech else f"'{step}' (it names no program)")
+            reasons = [*off]
+            if never:
+                reasons.append(f"{', '.join(never)} {'has' if len(never) == 1 else 'have'} not been taught yet")
+            advice = [*(["Switch the map on in Knowledge."] if off else []), *(["An agent teaches it in a chat."] if never else [])]
+            raise ValueError(f"This flow will not start: {'; '.join(reasons)}. {' '.join(advice)}")
         try:
-            refused = rejected_steps(flow, self.desktop_for, self.user_db, self.factory_db)
+            refused = rejected_steps(flow, self.desktop_for, self.user_db)
         except DesktopError:
             refused = ()  # the app is not there: the run itself will say so
         lift = []
         if again and refused:
-            found = {(step, tech): find_step(self.user_db, self.factory_db, tech, step) for _, step, tech in refused}
+            found = {(step, tech): find_step(self.user_db, tech, step) for _, step, tech in refused}
             lift = [step for step in found.values() if not rejected_by_person(step_report(self.user_db, step))]
             refused = tuple(r for r in refused if found[r[1], r[2]] not in lift)
         if refused:  # a rejected step is never run: name them all before anything starts
@@ -215,7 +224,7 @@ class ApiServer:
 
         def work() -> None:
             try:
-                result = run_flow(flow, self.desktop_for, self.user_db, self.factory_db,
+                result = run_flow(flow, self.desktop_for, self.user_db,
                                   context=context, progress=progress)
                 final = {"status": result.status, "stopped": result.stopped}
                 with self._runs_lock:
@@ -531,7 +540,7 @@ class ApiServer:
                     api.quit_requested.set()
                     return self._send(202, {"ok": True})
                 if method == "GET" and path == "/api/steps":
-                    steps = list_steps(api.user_db, api.factory_db)
+                    steps = list_steps(api.user_db)
                     context = step_context(api.user_db, steps)  # what the node panel searches: tags and technologies
                     query, tech = (self.query.get("q") or [""])[0], (self.query.get("tech") or [""])[0]
                     rows = []
@@ -548,7 +557,7 @@ class ApiServer:
                     dismiss_notice(api.user_db, notice_match[1])
                     return self._send(200, {"ok": True})
                 if method == "GET" and path == "/api/apps":
-                    return self._send(200, app_rows(api.user_db, api.factory_db, (self.query.get("q") or [""])[0]))
+                    return self._send(200, app_rows(api.user_db, (self.query.get("q") or [""])[0]))
                 app_match = re.fullmatch(r"/api/apps/([^/]+)", path)
                 if app_match and method == "GET":
                     app = app_detail(api.user_db, api.factory_db, urllib.parse.unquote(app_match[1]))
@@ -620,8 +629,8 @@ class ApiServer:
                 mark = re.fullmatch(r"/api/steps/([^/]+)/([^/]+)/(reject|restore)", path)
                 if mark and method == "POST":  # a step name is free text: the browser sends it percent-encoded
                     app, name = urllib.parse.unquote(mark[1]), urllib.parse.unquote(mark[2])
-                    found = find_step(api.user_db, api.factory_db, app, name) or next(
-                        (s for s in list_steps(api.user_db, api.factory_db, light=True)  # a private app's step is named by handle
+                    found = find_step(api.user_db, app, name) or next(
+                        (s for s in list_steps(api.user_db, light=True)  # a private app's step is named by handle
                          if s.app == app and handle(s.app, s.name) == name), None)
                     if found is None:
                         return self._send(404, {"error": "no such step"})

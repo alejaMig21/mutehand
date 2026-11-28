@@ -9,6 +9,7 @@ from test_api import call
 from workflow_factory import Flow, Node, load_flow, save_flow, save_step
 from workflow_factory.api import ApiServer
 from workflow_factory.flows import load_layout, save_layout
+from workflow_factory.steps import write_step
 
 from fake_desktop import FakeDesktop, button, save_flow_on, step
 
@@ -192,7 +193,7 @@ def test_a_flow_needs_no_program_chosen_to_get_a_daily_time(tmp_path):
 
 def test_a_factory_template_is_not_changed_by_giving_it_a_time(tmp_path):
     factory = tmp_path / "factory.db"
-    save_step(factory, step("open-menu", "Alpha", origin="factory"))
+    write_step(factory, step("open-menu", "Alpha", origin="factory"))
     save_flow_on(factory, Flow(id="template", nodes=[Node("a", "open-menu")]), "Template", "paint.exe")
     scheduler = FakeScheduler()
     server = ApiServer(tmp_path / "user.db", factory, lambda app: None, token="secret-token", schedule_runner=scheduler)

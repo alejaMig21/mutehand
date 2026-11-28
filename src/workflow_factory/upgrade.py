@@ -2,7 +2,10 @@
 
 A database made by a model that is gone has data and no schema version. The new one is stamped with `VERSION`
 (SQLite's `user_version`), so the check holds for any database of an earlier model and never looks at what it holds.
-Nothing is read from the old file. Raise `VERSION` when a later model needs the same clean start.
+Nothing is read from the old file. Raise `CLEAN_START_BELOW` when a later model needs the same clean start.
+
+A database of model v2 (stamp 2) is not discarded: the steps and tags it holds become the person's first knowledge map the
+first time this version opens it (maps.py), and the stamp moves to `VERSION`.
 """
 
 import sqlite3
@@ -10,7 +13,10 @@ from contextlib import closing
 from datetime import date
 from pathlib import Path
 
-VERSION = 2
+from workflow_factory import maps
+
+VERSION = 3
+CLEAN_START_BELOW = 2  # a stamp below this belongs to a model that is gone
 NOTICES = "CREATE TABLE IF NOT EXISTS notices (id TEXT PRIMARY KEY, copy TEXT NOT NULL)"
 CLEAN_START = "clean-start"
 
@@ -26,14 +32,16 @@ def start_user_db(user_db: Path, today: date | None = None) -> None:
             has_data = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").fetchone() is not None
         if version >= VERSION:
             return
-        if has_data:
+        if has_data and version < CLEAN_START_BELOW:
             copy = _free_name(user_db, today or date.today())
             user_db.rename(copy)
     with closing(sqlite3.connect(user_db)) as db, db:
-        db.execute(f"PRAGMA user_version = {VERSION}")
         db.execute(NOTICES)
         if copy:
             db.execute("INSERT INTO notices VALUES (?, ?)", (CLEAN_START, str(copy)))
+    maps.ensure(user_db)  # the default map joins the stack; a v2 database's steps become the first user map
+    with closing(sqlite3.connect(user_db)) as db, db:
+        db.execute(f"PRAGMA user_version = {VERSION}")
 
 
 def _free_name(user_db: Path, today: date) -> Path:

@@ -12,6 +12,7 @@ from workflow_factory import (
     run_flow,
     save_step,
 )
+from workflow_factory.steps import write_step
 
 from fake_desktop import FakeDesktop, button, step
 
@@ -24,7 +25,7 @@ def sensitive_step(**kw):
 
 def run(user_db, desktop=None, factory_db=None):
     desktop = desktop or FakeDesktop(controls=[button("Send")])
-    return desktop, run_flow(FLOW, desktop=desktop, user_db=user_db, factory_db=factory_db)
+    return desktop, run_flow(FLOW, desktop=desktop, user_db=user_db)
 
 
 def test_sensitive_step_without_consent_is_blocked_before_reaching_the_desktop(tmp_path):
@@ -86,12 +87,12 @@ def test_an_unreadable_control_is_blocked_even_with_a_broad_consent(tmp_path):
 
 def test_factory_step_in_a_sensitive_category_ships_without_consent(tmp_path):
     factory_db, user_db = tmp_path / "factory.db", tmp_path / "user.db"
-    save_step(factory_db, sensitive_step(origin="factory"))
+    write_step(factory_db, sensitive_step(origin="factory"))
 
-    _, blocked = run(user_db, factory_db=factory_db)
+    _, blocked = run(user_db)
     grant_consent(user_db, app="paint.exe", control="Send", action="click")
     answer_doubt(user_db, 1)
-    desktop, allowed = run(user_db, factory_db=factory_db)
+    desktop, allowed = run(user_db)
 
     assert blocked.blocked == {"n1": "no_consent"}
     assert allowed.blocked == {}
@@ -144,7 +145,7 @@ def test_an_unreadable_control_blocks_even_a_non_sensitive_step(tmp_path):
 
 def test_typing_a_secret_needs_consent_even_when_a_factory_step_forgot_the_label(tmp_path):
     factory_db, user_db = tmp_path / "factory.db", tmp_path / "user.db"
-    save_step(factory_db, step("send-message", "Password", origin="factory",
+    write_step(factory_db, step("send-message", "Password", origin="factory",
                                    action="type_secret", secret_ref="login",
                                    sensitive=Sensitivity.PASSWORD_FIELD))
     # the shipped row loses its label (factory files are written outside save_step's guard)
@@ -153,7 +154,7 @@ def test_typing_a_secret_needs_consent_even_when_a_factory_step_forgot_the_label
         db.execute("UPDATE steps SET sensitive = NULL")
     desktop = FakeDesktop(controls=[button("Password")], secrets={"login": "hunter2"})
 
-    result = run_flow(FLOW, desktop=desktop, user_db=user_db, factory_db=factory_db)
+    result = run_flow(FLOW, desktop=desktop, user_db=user_db)
 
     assert result.blocked == {"n1": "no_consent"}
     assert desktop.delivered == []

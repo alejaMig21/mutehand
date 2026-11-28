@@ -151,7 +151,7 @@ def build_server(user_db: Path, desktop_for: Callable[[str], Desktop], factory_d
         known on and its state. Narrow it by technology (a program), by tag (a pattern tag or a technology name) or by
         text (words that start a word of the name or tags; capitals and accents do not matter). A private technology's
         steps are only counted, never named."""
-        return tutor.known_steps(user_db, factory_db, technology, tag, query)
+        return tutor.known_steps(user_db, technology, tag, query)
 
     @server.tool(name="list_node_kinds")
     def list_node_kinds() -> dict:
