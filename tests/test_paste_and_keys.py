@@ -178,7 +178,7 @@ def test_the_text_never_reaches_what_the_run_gives_out(tmp_path, action):
 def test_both_routes_take_the_input_lock_like_every_physical_step(tmp_path, action):
     teach(tmp_path / "user.db", action)
 
-    assert find_step(tmp_path / "user.db", None, "word.exe", "write-page").uses_physical_input
+    assert find_step(tmp_path / "user.db", "word.exe", "write-page").uses_physical_input
 
 
 def test_a_select_step_runs_as_a_click_followed_by_leaving_the_editor(tmp_path):

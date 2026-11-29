@@ -54,3 +54,11 @@ def _editor_server_never_reads_the_real_scheduler(request, monkeypatch):
 def _a_working_setup(monkeypatch):
     """Home lists a missing required program as needing the person: what this PC has installed must not decide a test."""
     monkeypatch.setattr("workflow_factory.attention.run_checks", lambda data_dir: [])
+
+
+@pytest.fixture(autouse=True)
+def _the_default_map_is_the_tests_factory_file(tmp_path, monkeypatch):
+    """The map shipped in the package is the lowest layer of every database; a test must not depend on what it holds.
+    Its default map is its own `factory.db` (a file that may not exist, which is an empty map): what a test writes there
+    with `write_step` is the knowledge the app ships with."""
+    monkeypatch.setenv("WORKFLOW_FACTORY_DEFAULT_MAP", str(tmp_path / "factory.db"))

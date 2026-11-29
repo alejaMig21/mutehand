@@ -12,11 +12,14 @@ None. Opening Claude Code in this folder and approving the `workflow-factory` se
 The tools, with their arguments (`?` marks an optional one):
 
 - Look: `observe_app(app)`, `mark_app_private(app)`, `set_study_order(app, steps)`, `study_status(app)`.
-- Teach: `teach_step(app, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?, tags?)`
+- Teach: `teach_step(app, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?, tags?, point?, to_role?, to_control_name?, to_automation_id?, to_point?)`
   (`teach_lesson(app, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?)` is its old name, without `tags`).
 - Consent and doubts: `record_consent(app, control, action)`, `list_open_doubts()`,
   `answer_doubt(app, doubt_id, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?)`.
 - Recipes: `save_recipe(name, holes)`, `list_recipes()`, `apply_recipe(app, recipe, fills?)`, `mark_step_known(app, recipe, hole, step)`.
+- Maps: `describe_map(map)` lists everything one map holds (the map's name, or `default`): programs and versions, step names and tags,
+  the size of each stored image, the count of secret references and every stored text field. A private program is only counted there.
+  Use it to show the person what a map contains before they approve or share it.
 - Flows: `list_known_steps(technology?, tag?, query?)`, `list_node_kinds()`, `create_flow(title, nodes, edges?)`, `flow_status(flow_id)`.
 
 `app` is the program's process name (the technology). There is no `force`, no screenshot and no way to read a secret: do not look for one.
@@ -63,6 +66,12 @@ A step is used by nodes. Name it as the node should read: a verb and what it act
   name on another app (that app's own control, its own `role` and `control_name`) adds a locator for that technology and keeps the
   others, each with its own measured effect. Name by what it does so one name serves every program. The `action` is the step's,
   not the locator's: a known name taught with a different action is refused with `action_differs` before touching the app; give that action its own name.
+- A taught step is saved in the **receiving map** (the person's own knowledge map that receives lessons), never in the default map.
+  A `saved` answer names it in `map`: tell the person where the step went. With none (or one that is switched off), `teach_step`
+  answers `no_receiving_map` with a message before touching the app: pass that message to the person, who creates or switches on a
+  map in Knowledge and then asks you again. The person manages maps there; you never create, switch or delete one, and no tool does.
+  `list_known_steps` reads across the enabled maps only and shows the origin: `maps` gives, for each technology of a step, the name
+  of the map its locator comes from (a step on several programs is one entry). A private program's steps are only counted.
 - Pattern tags (the `tags` argument, optional: `file`, `mouse`, `text`) say what kind of step it is, so the editor's filter finds it. They are kept by name and merged when the step
   is taught on another app. Technology tags are never given: they are the apps the step was taught on.
 - The measured effect is the one you expected. An unexpected effect is a doubt, not a success: tell the person.
@@ -76,6 +85,27 @@ letters, digits, spaces and new lines one key at a time; slow, and the app may c
 longer than a few words. `teach_step` with either kind (and with `type_value`) only proves the control can be reached; it
 clicks, pastes and types nothing. Neither kind moves the focus: put a click step on the target before it. A run
 refuses to send keys when the foreground window is not the app and says so with a doubt. Warn the person that these steps take over the keyboard.
+
+## Teach a drag
+
+`action="drag"` moves the mouse from a point of one control to a point of another (or of the same one): drawing a line, moving an
+item onto a target. Give `point` as two fractions `[fx, fy]` of the source control, from 0 (left, top) to 1 (right, bottom), and
+`to_point` the same way for the destination. The destination is the same control unless `to_role` and `to_control_name` name another.
+There are no pixels and no other geometry option. Fractions outside 0 to 1, a missing point or a control that is not there are refused
+before the app is touched (`invalid_point`, `control_not_found`, `destination_not_found`). A drag takes the mouse and the foreground
+window, like `select`: warn the person to keep their hands off while it is taught. The naming, tag and consent rules are the same;
+dropping onto a control whose name says send, publish or pay needs the person's consent.
+
+## Replace a value, or click at a point
+
+`action="set_value"` replaces the whole value of a text control with the node's text. `type_value` inserts and keeps what the field
+held, so use `set_value` for a field that is already filled (a file name the dialog proposes). Like `type_value` it only proves the
+control can be reached when taught, takes no focus and is refused on a cell (`cell_requires_paste_text`).
+
+A control whose normal click does nothing useful (a menu button that opens only under the mouse) takes `action="click"` with `point`
+`[fx, fy]`, fractions 0 to 1 of the control, and no `to` or `to_point`. That click is physical: it takes the mouse and lands on
+whatever window covers the spot, so the program must be in front. If it is not, nothing is clicked and nothing is saved
+(`wrong_window`); a run refuses the same way. Bad fractions are `invalid_point`. A plain click without `point` stays semantic.
 
 ## Grids, cells and crowded windows
 

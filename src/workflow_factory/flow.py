@@ -31,6 +31,7 @@ from workflow_factory.data import RUN, MissingData, check_binding, expressions, 
 from workflow_factory.dataops import DataError, apply, check_op
 from workflow_factory.desktop import AppKey, Desktop, DesktopError
 from workflow_factory.ladder import locate
+from workflow_factory.maps import OFF_MAP_CODE, switched_off_holder
 from workflow_factory.queue import (
     Reason,
     acquire_run_lock,
@@ -77,7 +78,7 @@ MAX_USER_WAIT_SECONDS = 600.0  # a person who never stops ends in a doubt, not a
 PASTE_READ_SECONDS = 1.0
 SELECT_SETTLE_SECONDS = 0.5  # let the app close its editor before the effect is measured
 KEY_ACTIONS = ("type_value", "type_secret", "paste_text", "press_keys")  # real keys: the foreground window must be the app's
-TEXT_ACTIONS = ("type_value", "paste_text", "press_keys")  # they write the text of the node
+TEXT_ACTIONS = ("type_value", "set_value", "paste_text", "press_keys")  # they write the text of the node
 EMERGENCY_STOP = threading.Event()  # set by the global hotkey: every running flow stops at once
 
 
@@ -414,11 +415,19 @@ def _input_problem(node: Node, step, state) -> str | None:
     return None
 
 
+def moves_mouse(action: str, point) -> bool:
+    """Does this action move the physical mouse? A drag always does; any other action that acts at a point does, except the
+    ones that never click."""
+    return action == "drag" or (point is not None and action not in (*KEY_ACTIONS, "read_value", "set_value"))
+
+
 def select(desktop, app: str, control, point=None, before_key=lambda: None) -> str | None:
     """Click, then Escape: the control stays selected and any editor the click opened is closed.
 
     "wrong_window" when the app is no longer in front after the click: no key is pressed."""
     if point:
+        if desktop.foreground_app().lower() != app:  # a physical click lands on whatever window covers the spot
+            return "wrong_window"
         desktop.click_at(control, *point)
     else:
         desktop.click(control)
@@ -457,8 +466,8 @@ class _Site:
 class _Run:
     """One call of run_flow: everything a node needs, so helpers stay short."""
 
-    def __init__(self, flow, sites, default, clock, user_db, factory_db, state, progress=None):
-        self.flow, self.user_db, self.factory_db, self.state = flow, user_db, factory_db, state
+    def __init__(self, flow, sites, default, clock, user_db, state, progress=None):
+        self.flow, self.user_db, self.state = flow, user_db, state
         self.sites, self.default = sites, default  # technology -> its _Site; what a node without a technology acts on
         self.desktop = clock  # the clock and the sleeps of the run
         self.progress = progress or (lambda node_id, status: None)  # live per-node status for the editor
@@ -484,7 +493,7 @@ class _Run:
     def attempt(self, node: Node):
         """One replay of the node's step: (blocked reason or None, effect, step)."""
         site = self.site_of(node)
-        step = site and find_step(self.user_db, self.factory_db, site.tech, node.step)
+        step = site and find_step(self.user_db, site.tech, node.step)
         if step is None:  # a flow naming a step nobody taught: a doubt, not a crash
             return "step_missing", None, None
         lock = PHYSICAL_INPUT if node.exclusive_input or step.uses_physical_input else nullcontext()
@@ -562,8 +571,9 @@ class _Run:
             return reason, None, step
         if physical and self._user_active(site):
             return _USER_ACTIVE
-        if step.action in KEY_ACTIONS and desktop.foreground_app().lower() != site.key.process:
-            return "wrong_window", None, step  # keys must never land in another app
+        sends_input = step.action in KEY_ACTIONS or moves_mouse(step.action, targets[0].point)
+        if sends_input and desktop.foreground_app().lower() != site.key.process:
+            return "wrong_window", None, step  # keys and a physical click or drag must never land in another app
         if EMERGENCY_STOP.is_set():
             raise _EmergencyStop
         target = targets[0]
@@ -583,6 +593,8 @@ class _Run:
             desktop.type_secret(target.control, step.secret_ref)  # the value never enters the core
         elif step.action == "type_value":
             desktop.type_text(target.control, _text_of(node, self.state))
+        elif step.action == "set_value":
+            desktop.set_value(target.control, _text_of(node, self.state))  # replaces the value; takes no focus
         elif step.action == "drag":
             desktop.drag(target.control, target.point, targets[1].control, targets[1].point)
         elif step.action == "select":
@@ -599,7 +611,7 @@ class _Run:
         self.effects[node.id] = effect
         if step.effect:  # nothing taught to compare against means nothing to count
             self.statuses[node.id] = record_outcome(
-                self.user_db, step, effect == step.effect, got=str(effect), at=desktop.now())
+                self.user_db, step, effect == step.effect, got=str(effect), at=desktop.now(), version=site.key.version)
         _store_effect(self.user_db, node.id, effect, desktop.now())
         return None, effect, step
 
@@ -869,17 +881,17 @@ def _step_nodes(flow: Flow):
     return [node for node in flow.nodes if node.kind in ("step", "loop")]
 
 
-def missing_locators(flow: Flow, user_db: Path, factory_db: Path | None, default: str = "") -> list[tuple[str, str, str]]:
+def missing_locators(flow: Flow, user_db: Path, default: str = "") -> list[tuple[str, str, str]]:
     """[(node id, step name, technology), ...] of every step node whose step has no locator for its technology.
 
     A node with no technology acts on `default`; with none either, its technology is "" and it is listed. Reads
     knowledge only: no desktop is asked."""
     return [(node.id, node.step, node.technology or default) for node in _step_nodes(flow)
             if not (node.technology or default)
-            or find_step(user_db, factory_db, node.technology or default, node.step) is None]
+            or find_step(user_db, node.technology or default, node.step) is None]
 
 
-def rejected_steps(flow: Flow, desktop, user_db: Path, factory_db: Path | None) -> tuple:
+def rejected_steps(flow: Flow, desktop, user_db: Path) -> tuple:
     """((node id, step name, technology), ...) of every step node whose step is rejected right now.
 
     `desktop` is one Desktop, or a function that gives the Desktop of a technology. The editor refuses to start such a
@@ -888,7 +900,7 @@ def rejected_steps(flow: Flow, desktop, user_db: Path, factory_db: Path | None) 
     keys, found = {}, []
     for node in _step_nodes(flow):
         tech = node.technology or default
-        step = find_step(user_db, factory_db, tech, node.step) if tech else None
+        step = find_step(user_db, tech, node.step) if tech else None
         if step is None:
             continue
         if tech not in keys:
@@ -912,7 +924,7 @@ def _named(node: Node) -> dict:
 
 
 def run_flow(
-    flow: Flow, desktop: Desktop | Callable[[str], Desktop], user_db: Path, factory_db: Path | None = None,
+    flow: Flow, desktop: Desktop | Callable[[str], Desktop], user_db: Path,
     context: dict | None = None, progress=None, fired: str = "manual",
 ) -> RunResult:
     for node in flow.nodes:
@@ -926,10 +938,10 @@ def run_flow(
         return RunResult({}, {}, {}, busy=True)
     try:
         provider, default = _provider(desktop)
-        refused = missing_locators(flow, user_db, factory_db, default)
+        refused = missing_locators(flow, user_db, default)
         if refused:  # before any desktop is asked for anything
             return _refuse(flow, refused, user_db)
-        return _run_locked(flow, provider, default, user_db, factory_db, context, progress, fired)
+        return _run_locked(flow, provider, default, user_db, context, progress, fired)
     finally:
         release_run_lock(user_db, flow.key)
 
@@ -938,18 +950,20 @@ def _refuse(flow: Flow, refused: list[tuple[str, str, str]], user_db: Path) -> R
     """Nothing runs: every step node without a locator for its technology leaves a doubt that names node, step and
     technology, and the run history says so."""
     now = datetime.now(UTC).isoformat(timespec="seconds")
-    blocked = dict.fromkeys((node_id for node_id, _, _ in refused), "step_missing")
-    for node_id, step, tech in refused:
-        record_doubt(user_db, flow.key, node_id, step, DOUBT_REASON["step_missing"], {}, "step_missing", technology=tech)
+    blocked = {}
+    for node_id, step, tech in refused:  # a step only a switched-off map holds says which map to switch on
+        off = switched_off_holder(user_db, tech, step) if tech else None
+        blocked[node_id] = f"{OFF_MAP_CODE}:{off.name}" if off else "step_missing"
+        record_doubt(user_db, flow.key, node_id, step, DOUBT_REASON["step_missing"], {}, blocked[node_id], technology=tech)
     first = next(node.id for node in flow.nodes if node.id in blocked)  # flow order
     result = RunResult({}, blocked, {}, stopped=first)
     run_id = record_run(user_db, flow.key, now, now, result.status, first, [
-        {"node_id": node.id, "status": "blocked", "reason": "step_missing", **_named(node)}
+        {"node_id": node.id, "status": "blocked", "reason": blocked[node.id], **_named(node)}
         for node in flow.nodes if node.id in blocked])
     return replace(result, run_id=run_id)
 
 
-def _run_locked(flow, provider, default, user_db, factory_db, context, progress, fired="manual") -> RunResult:
+def _run_locked(flow, provider, default, user_db, context, progress, fired="manual") -> RunResult:
     sites = {}
     for tech in dict.fromkeys([*(n.technology or default for n in _step_nodes(flow)), default]):
         if tech:  # one desktop per technology, asked once: its version decides what is still trusted
@@ -963,7 +977,7 @@ def _run_locked(flow, provider, default, user_db, factory_db, context, progress,
     saved = load_checkpoint(user_db, flow.key, flow.resume_key)
     state = _State.load(saved) if saved else _State()
     state.context.update(context or {})
-    run = _Run(flow, sites, default, clock, user_db, factory_db, state, progress)
+    run = _Run(flow, sites, default, clock, user_db, state, progress)
     for node in flow.nodes:  # a flow that goes on from where it stopped shows what it had done as done
         if saved and node.id in state.done:
             run.progress(node.id, "done")

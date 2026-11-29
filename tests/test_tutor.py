@@ -59,8 +59,8 @@ def test_a_step_is_saved_as_soon_as_its_effect_is_measured(tmp_path):
 
     result = teach_step(user_db, desktop, name="open-menu", locator=Locator("button", "Open menu"))
 
-    saved = find_step(user_db, None, "paint.exe", "open-menu")
-    assert result == {"status": "saved", "step": "open-menu", "effect": "revealed", "tags": []}
+    saved = find_step(user_db, "paint.exe", "open-menu")
+    assert result == {"status": "saved", "step": "open-menu", "effect": "revealed", "tags": [], "map": "My knowledge"}
     assert saved.effect == "revealed" and saved.version == "1.0" and saved.frame == desktop.frame()
 
 
@@ -72,10 +72,10 @@ def test_teaching_a_step_that_writes_text_only_proves_the_control_and_acts_on_no
 
     result = teach_step(user_db, desktop, name="write", locator=Locator("textfield", "Name field"), action=action)
 
-    assert result == {"status": "saved", "step": "write", "effect": "no_change", "tags": []}
+    assert result == {"status": "saved", "step": "write", "effect": "no_change", "tags": [], "map": "My knowledge"}
     assert desktop.clicks == [] and desktop.typed == [] and desktop.pressed == []
     # nothing was done, so there is no taught effect that a later run could contradict
-    assert find_step(user_db, None, "paint.exe", "write").effect == ""
+    assert find_step(user_db, "paint.exe", "write").effect == ""
 
 
 @pytest.mark.parametrize("app", ["excel.exe", "grid.exe"])
@@ -85,7 +85,7 @@ def test_a_cell_refuses_a_value_write_in_any_app_because_it_can_report_it_and_st
 
     refused = teach_step(user_db, desktop, name="write", locator=Locator("cell", "B2"), action="type_value")
 
-    assert refused == {"status": "cell_requires_paste_text"} and find_step(user_db, None, app, "write") is None
+    assert refused == {"status": "cell_requires_paste_text"} and find_step(user_db, app, "write") is None
     assert teach_step(user_db, desktop, name="write", locator=Locator("cell", "B2"), action="paste_text")["status"] == "saved"
 
 
@@ -98,7 +98,7 @@ def test_a_select_step_clicks_leaves_any_editor_and_teaches_no_effect(tmp_path):
 
     assert desktop.clicks == [cell] and desktop.pressed == [("escape", "grid.exe")]
     # what changes on screen depends on what is selected: nothing a later run could contradict
-    assert find_step(user_db, None, "grid.exe", "select").effect == ""
+    assert find_step(user_db, "grid.exe", "select").effect == ""
 
 
 def test_teaching_a_select_that_loses_the_window_presses_nothing_and_saves_nothing(tmp_path):
@@ -109,7 +109,7 @@ def test_teaching_a_select_that_loses_the_window_presses_nothing_and_saves_nothi
     result = teach_step(user_db, desktop, name="select", locator=Locator("cell", "B2"), action="select")
 
     assert result == {"status": "wrong_window"} and desktop.pressed == []
-    assert find_step(user_db, None, "grid.exe", "select") is None
+    assert find_step(user_db, "grid.exe", "select") is None
 
 
 def test_a_click_on_a_cell_is_an_ordinary_click_whatever_the_app_is_called(tmp_path):
@@ -120,7 +120,7 @@ def test_a_click_on_a_cell_is_an_ordinary_click_whatever_the_app_is_called(tmp_p
     teach_step(user_db, desktop, name="open", locator=Locator("cell", "B2"))
 
     assert desktop.clicks == [cell] and desktop.pressed == []
-    assert find_step(user_db, None, "excel.exe", "open").effect == "revealed"
+    assert find_step(user_db, "excel.exe", "open").effect == "revealed"
 
 
 def test_selecting_a_control_named_like_an_outward_action_still_asks_for_consent(tmp_path):
@@ -155,7 +155,7 @@ def test_a_sensitive_category_stops_the_teaching_and_asks_for_consent_before_sav
 
     assert asked == {"status": "consent_required", "category": "outward_action",
                      "scope": {"app": "paint.exe", "control": "Send", "action": "click"}}
-    assert find_step(user_db, None, "paint.exe", "send-message") is None
+    assert find_step(user_db, "paint.exe", "send-message") is None
     assert desktop.clicks == []
 
     record_consent(user_db, app="paint.exe", control="Send", action="click")  # the user said yes
@@ -163,7 +163,7 @@ def test_a_sensitive_category_stops_the_teaching_and_asks_for_consent_before_sav
                          sensitive=Sensitivity.OUTWARD_ACTION)
 
     assert saved["status"] == "saved"
-    assert find_step(user_db, None, "paint.exe", "send-message").sensitive == Sensitivity.OUTWARD_ACTION
+    assert find_step(user_db, "paint.exe", "send-message").sensitive == Sensitivity.OUTWARD_ACTION
 
 
 def test_an_outward_looking_control_asks_for_consent_even_if_the_tutor_did_not_declare_it(tmp_path):

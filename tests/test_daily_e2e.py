@@ -25,6 +25,7 @@ from test_home_e2e import (
 from workflow_factory import Flow, Node, load_flow
 from workflow_factory.api import ApiServer
 from workflow_factory.schedule import create_schedule
+from workflow_factory.steps import write_step
 
 from fake_desktop import FakeDesktop, button, save_flow_on
 
@@ -269,11 +270,10 @@ def test_the_daily_time_fits_a_narrow_window_and_stays_readable(tmp_path, width,
 
 
 def test_a_template_flow_cannot_be_given_a_time_and_says_why(tmp_path):
-    from workflow_factory import save_step
 
     from fake_desktop import step
 
-    save_step(tmp_path / "factory.db", step("open-menu", "Alpha", origin="factory", factory_successes=50))
+    write_step(tmp_path / "factory.db", step("open-menu", "Alpha", origin="factory", factory_successes=50))
     save_flow_on(tmp_path / "factory.db", Flow(id="template", nodes=[Node("a", "open-menu")]), "Template", "paint.exe")
     with served(tmp_path) as (page, scheduler, _):
         at_home(page)

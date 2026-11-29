@@ -34,7 +34,8 @@ def effective_sensitivity(step: Step) -> Sensitivity | None:
         return step.sensitive
     if step.action == "type_secret":
         return Sensitivity.PASSWORD_FIELD
-    if any(re.search(rf"\b{word}\b", step.locator.name.lower()) for word in OUTWARD_WORDS):
+    names = [step.locator.name] + ([step.drag_to.locator.name] if step.drag_to else [])  # dropping onto Send sends
+    if any(re.search(rf"\b{word}\b", name.lower()) for name in names for word in OUTWARD_WORDS):
         return Sensitivity.OUTWARD_ACTION
     return None
 

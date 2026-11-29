@@ -24,7 +24,7 @@ def attention(page):
 
 
 def state_of(db, name):
-    return step_report(db, next(s for s in list_steps(db, None) if s.name == name))["state"]
+    return step_report(db, next(s for s in list_steps(db) if s.name == name))["state"]
 
 
 def an_updated_app(tmp_path):

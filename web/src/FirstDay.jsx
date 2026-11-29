@@ -10,7 +10,7 @@ const STAGES = [
   ['Let it repeat', 'Press Run now, or choose a time for every day.'],
 ]
 
-// The message that starts teaching, for Home and Apps while nothing is learned.
+// The message that starts teaching, for Home and Knowledge while nothing is learned.
 export function TeachFirst() {
   return (
     <section aria-labelledby="teach-heading" className="first-day-teach">

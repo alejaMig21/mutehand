@@ -73,8 +73,11 @@ test('why a flow cannot run is said with its steps and its app, never as a code'
   for (const why of ['empty', 'expression', 'question', 'unreadable', 'something_new']) assert.match(words(why), /^[A-Z][^_]*\.$/, why)
   assert.equal(words('not_learned', ['a', 'b']), '“a”, “b” are not learned for Paint yet.')
   assert.equal(blockedWords({ why: 'not_learned', steps: ['a'] }, ''), '“a” is not learned yet.')
-  assert.equal(words('rejected', ['a', 'b']), '“a”, “b” are blocked. To run this flow, press “Allow again”: on Home, in “Needs your attention”, or on Apps.')
+  assert.equal(words('rejected', ['a', 'b']), '“a”, “b” are blocked. To run this flow, press “Allow again”: on Home, in “Needs your attention”, or in Knowledge.')
   assert.equal(words('to_revalidate', ['a', 'b']), 'Paint was updated: “a”, “b” have to be learned again.')
+  assert.equal(blockedWords({ why: 'not_learned', steps: ['a', 'b'], switched_off: { a: 'Default knowledge' } }, 'Paint'),
+    '“a” is in the map “Default knowledge”, which is switched off. Switch it on in Knowledge. “b” is not learned for Paint yet.')
+  assert.match(reasonWords('step_in_off_map:Default knowledge'), /map “Default knowledge”, which is switched off/)
   assert.equal(blockedWords(null, 'Paint'), '')
 })
 

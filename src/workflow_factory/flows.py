@@ -13,6 +13,7 @@ from workflow_factory.data import expressions
 from workflow_factory.desktop import plain_app
 from workflow_factory.flow import Flow, Node, missing_locators
 from workflow_factory.legacy import add_text_column, upgrade_node
+from workflow_factory.maps import read_only, switched_off_holder
 from workflow_factory.queue import last_runs, list_doubts
 from workflow_factory.steps import Origin, Status, Step, list_steps, seen_versions, step_reports
 
@@ -175,7 +176,7 @@ def load_flow(user_db: Path, factory_db: Path | None, flow_id: str) -> Flow | No
         db.execute(SCHEMA)
         found = _read(db, flow_id)
     if found is None and factory_db is not None and factory_db.exists():
-        with closing(_read_only(factory_db)) as db:
+        with closing(read_only(factory_db)) as db:
             found = _read(db, flow_id)
     return found
 
@@ -184,10 +185,6 @@ def with_technology(flow: Flow, technology: str) -> Flow:
     """The flow with `technology` on every step node that names none."""
     return replace(flow, nodes=[replace(node, technology=technology) if node.kind in ("step", "loop") and not node.technology
                                 else node for node in flow.nodes])
-
-
-def _read_only(factory_db: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"{factory_db.resolve().as_uri()}?mode=ro", uri=True)
 
 
 def check_positions(positions) -> dict:
@@ -218,7 +215,7 @@ def list_flows(user_db: Path, factory_db: Path | None) -> list[dict]:
         db.execute(SCHEMA)
         listing = {row[0]: "local" for row in db.execute("SELECT id FROM flows")}
     if factory_db is not None and factory_db.exists():
-        with closing(_read_only(factory_db)) as db:
+        with closing(read_only(factory_db)) as db:
             if _has_table(db, "flows"):
                 for (flow_id,) in db.execute("SELECT id FROM flows"):
                     listing.setdefault(flow_id, "factory")
@@ -235,7 +232,7 @@ def stored_info(user_db: Path, factory_db: Path | None) -> dict[str, dict]:
     """{flow id: {"title"}}, holding only what was stored; the user's words over the factory's."""
     found = {}
     if factory_db is not None and factory_db.exists():
-        with closing(_read_only(factory_db)) as db:
+        with closing(read_only(factory_db)) as db:
             found = _info_rows(db)
     with closing(sqlite3.connect(user_db)) as db:
         for flow_id, info in _info_rows(db).items():
@@ -260,11 +257,12 @@ def _older(version: str, than: str) -> bool:
     return [int(n) for n in re.findall(r"\d+", version)] < [int(n) for n in re.findall(r"\d+", than)]
 
 
-def _why_not(flow: Flow, learned: dict, seen: dict, waiting: bool) -> dict | None:
+def _why_not(flow: Flow, learned: dict, seen: dict, waiting: bool, off=lambda technology, step: None) -> dict | None:
     """The first thing a run of `flow` would refuse or stop on, as {"why": code, "steps": [names], "by_technology":
     {technology: [names]}}, or None.
 
-    `learned` is {(technology, step name): (step, state)}; `seen` the newest version of each app a run has met."""
+    `learned` is {(technology, step name): (step, state)}; `seen` the newest version of each app a run has met; `off` says
+    which switched-off map holds a step no enabled map does (its name, or None): "switched_off" is {step: map name}."""
     pairs = list(dict.fromkeys((node.technology, node.step) for node in flow.nodes if node.kind in ("step", "loop")))
     known = {pair: learned[pair] for pair in pairs if pair in learned}
     # A step taught again since the last run is newer than what was seen: only the mark a run left on it, or (for factory
@@ -287,7 +285,9 @@ def _why_not(flow: Flow, learned: dict, seen: dict, waiting: bool) -> dict | Non
             by_technology: dict[str, list[str]] = {}
             for tech, name in about:
                 by_technology.setdefault(tech, []).append(name)
-            return {"why": why, "steps": list(dict.fromkeys(name for _, name in about)), "by_technology": by_technology}
+            found = {"why": why, "steps": list(dict.fromkeys(name for _, name in about)), "by_technology": by_technology}
+            held = {name: map_name for tech, name in about if why == "not_learned" and tech and (map_name := off(tech, name))}
+            return {**found, **({"switched_off": held} if held else {})}
     return None
 
 
@@ -295,18 +295,22 @@ def flow_overview(user_db: Path, factory_db: Path | None) -> list[dict]:
     """What Home says about each flow: `flow_summaries` with the technologies its step nodes act on, how the last run
     went, and `blocked`: why it cannot run (see `_why_not`), or None. No desktop is asked and nothing seen on a screen is
     included."""
-    steps = list_steps(user_db, factory_db)
+    steps = list_steps(user_db)
     learned = {(step.app, step.name): (step, report["state"])
                for step, report in zip(steps, step_reports(user_db, steps), strict=True)}
     seen, runs = seen_versions(user_db), last_runs(user_db)
     waiting = {doubt.flow_id for doubt in list_doubts(user_db, "open")}
+
+    def off(technology: str, step: str) -> str | None:
+        holder = switched_off_holder(user_db, technology, step)
+        return holder and holder.name
     overview = []
     for entry in flow_summaries(user_db, factory_db):
         try:
             flow = load_flow(user_db, factory_db, entry["id"])
             technologies = list(dict.fromkeys(node.technology for node in flow.nodes
                                               if node.kind in ("step", "loop") and node.technology))
-            blocked = _why_not(flow, learned, seen, entry["id"] in waiting)
+            blocked = _why_not(flow, learned, seen, entry["id"] in waiting, off)
         except (ValueError, TypeError, KeyError):  # a definition that cannot be read must not hide the other flows
             technologies, blocked = [], {"why": "unreadable", "steps": [], "by_technology": {}}
         overview.append({**entry, "technologies": technologies, "last_run": runs.get(entry["id"]), "blocked": blocked})
@@ -321,7 +325,7 @@ def create_flow(user_db: Path, title: str, nodes, edges, factory_db: Path | None
     title = check_title(title)
     taken = [*(entry["id"] for entry in list_flows(user_db, factory_db)), *trashed_ids(user_db)]
     flow_id = new_flow_id(title, taken)
-    steps = list_steps(user_db, factory_db)
+    steps = list_steps(user_db)
     try:
         nodes = [{**node, "technology": _technology(node, steps)} if node.get("kind", "step") in ("step", "loop") else node
                  for node in nodes]
@@ -348,7 +352,7 @@ def flow_readiness(user_db: Path, flow_id: str, factory_db: Path | None = None) 
         raise ValueError(f"no flow named {flow_id!r}")
     blocked = entry["blocked"]
     try:
-        missing = missing_locators(load_flow(user_db, factory_db, flow_id), user_db, factory_db)
+        missing = missing_locators(load_flow(user_db, factory_db, flow_id), user_db)
     except (ValueError, TypeError, KeyError):  # an unreadable definition teaches nothing
         missing = []
     return {"flow_id": flow_id, "ready": blocked is None, "why": blocked and blocked["why"],

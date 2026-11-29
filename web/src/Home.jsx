@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, encode, loadAppNames, UNREACHABLE } from './api.js'
 import { Attention } from './Attention.jsx'
 import { appLabel, chipFor } from './catalog.js'
@@ -13,7 +13,7 @@ import { blockedWords, flowTitle, lastRunWords, PAUSED_WORDS, runNoteWords, time
 
 // The first screen: the person's flows ("flows" on screen), how each went, and Run now. `onOpen` shows a flow on the
 // flow screen, `onNew` an empty one; `left` holds the flow the person has just come back from, if any.
-export default function Home({ following, tried, left, onOpen, onNew }) {
+export default function Home({ following, tried, left, onOpen, onNew, onKnowledge }) {
   const { offline, attach, settled } = following
   const load = useLoad('/api/flow-overview', { keep: true })
   const { reload } = load
@@ -21,7 +21,8 @@ export default function Home({ following, tried, left, onOpen, onNew }) {
   const needs = useLoad('/api/attention', { keep: true }) // what stopped and waits for the person
   const stopped = needs.data.filter((item) => item.kind === 'stopped')
   const reloadNeeds = needs.reload
-  const undo = useDeleted(reload, flows)
+  const reloadAll = useCallback(() => { reload(); reloadNeeds() }, [reload, reloadNeeds]) // a flow that goes or returns takes its cards along
+  const undo = useDeleted(reloadAll, flows)
   const [bare, setBare] = useState(false) // nothing is learned yet: Home says what the product is for
   const none = flows.length === 0
 
@@ -44,7 +45,7 @@ export default function Home({ following, tried, left, onOpen, onNew }) {
   return (
     <div className="home">
       <Attention items={needs.data} tries={tried.tries} hide={tried.hide} tryAgain={tried.tryAgain} onChanged={() => { reload(); reloadNeeds() }}
-        running={(id) => following.runs[id]?.status === 'running'} />
+        running={(id) => following.runs[id]?.status === 'running'} onKnowledge={onKnowledge} />
       <Screen title={none && bare ? FIRST_DAY_TITLE : 'Your flows'} load={load} isEmpty={false}
         help={none && bare ? 'When you press a button, or by itself every morning.' : undefined}
         above={offline && <p role="status">{UNREACHABLE} Trying again…</p>}
@@ -52,7 +53,7 @@ export default function Home({ following, tried, left, onOpen, onNew }) {
         {none && undo.items.length === 0 ? <FirstDay onNew={onNew} onFirstDay={setBare} /> : (
           <ul className="flows">{withNotices(
             flows.map((flow, place) => (
-              <Flow key={flow.id} flow={flow} title={flowTitle(flow.id, flows)} following={following} reload={reload} place={place}
+              <Flow key={flow.id} flow={flow} title={flowTitle(flow.id, flows)} following={following} reload={reloadAll} place={place}
                 stopped={stopped.find((item) => item.flow === flow.id)} tryAgain={tried.tryAgain} clearTried={tried.clearDone}
                 onDeleted={undo.onDeleted} onOpen={() => onOpen(flow.id)} />
             )), undo)}

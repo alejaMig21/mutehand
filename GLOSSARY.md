@@ -80,13 +80,38 @@ _Avoid_: Stale, expired
 Confidence states of a step, derived from its success and failure counters. Rejected can only be restored by a human.
 _Avoid_: Good, bad
 
-**Factory knowledge**:
-The read-only steps, recipes and template flows shipped with each build.
-_Avoid_: Default data, built-in
+**Knowledge map**:
+A set of what was learned, steps with their tags and one locator per technology, that can be switched on or off, copied, imported and exported. Maps stack as layers; the higher layer wins when two hold the same step on the same technology. Shown on screen as **Knowledge**. An exported map is one file (name, format version, steps, tags; never flows, consents, doubts, history or counters); the steps of a private technology are left out of it, with a count, since nothing read from its screen may leave. An import always makes a new map and never merges. A deleted map waits 10 minutes for an Undo, also after a reload.
+_Avoid_: Library, pack, profile
 
-**User knowledge**:
-The steps, recipes, flows, consents, doubts and history that belong to one user and are never replaced by an update.
+**Default map**:
+The knowledge map that ships inside the app: read-only, always the lowest layer, and can be turned off but not deleted. It is the factory layer of ADR 0003.
+_Avoid_: Factory data, built-in
+
+**User map**:
+A knowledge map that belongs to one user and is never replaced by an update.
 _Avoid_: Local data, custom data
+
+**Receiving map**:
+The one user map where what the tutor teaches is saved.
+_Avoid_: Active map, target
+
+**Not confirmed on this machine**:
+The mark on a step that came from the default map or an import until it has worked once on this machine. On screen the
+words "Not tried on this computer yet" stand for any step that has not worked here yet, whether it came from a map or was
+taught in the chat and never run since (the list tag, which names the programs when a step is learned for several, the step
+detail, the node card, the "Not tried yet" filter). It is not
+"Has to be learned again after an update" (a step that worked here, and the program changed since) and not "Blocked".
+A step with this mark is tried, never held back for a program version that differs from the one it was learned on.
+_Avoid_: Unverified, untrusted, Not proven yet, It has not worked yet
+
+**Display name** (of a program):
+What a map calls a technology on screen ("Word" for winword.exe). It is data of the map, read before the name the
+program declares about itself.
+
+**Factory knowledge** and **User knowledge**:
+Older names for the default map and the user maps.
+_Avoid_: Using them in new text
 
 **Origin**:
 Whether a step came from factory knowledge or was taught locally.

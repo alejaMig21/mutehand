@@ -23,7 +23,7 @@ def rejected_by_person(report: dict) -> bool:
 def attention_items(user_db: Path, factory_db: Path | None, data_dir: Path | None = None) -> list[dict]:
     """Everything that needs the person: stopped flows (oldest first), then steps to learn again, rejected steps and
     missing setup. `data_dir` is where the setup check looks; without it no setup item is listed."""
-    steps = list_steps(user_db, factory_db)
+    steps = list_steps(user_db)
     stopped = _stopped(user_db, factory_db, steps)
     notices = [{"kind": "notice", **notice} for notice in list_notices(user_db)]
     return [*notices, *stopped, *_blocking(user_db, factory_db, steps, {item["flow"] for item in stopped}), *_setup(data_dir)]

@@ -39,6 +39,7 @@ test('a daily trigger has a time to edit and a manual one does not', () => {
 
 test('a step takes a text field only when it types text', () => {
   assert.deepEqual(fieldsOf({ step: 'x' }, { action: 'type_value' }).map((f) => f.name), ['text'])
+  assert.deepEqual(fieldsOf({ step: 'x' }, { action: 'set_value' }).map((f) => f.name), ['text'])
   assert.deepEqual(fieldsOf({ step: 'x' }, { action: 'click' }), [])
 })
 

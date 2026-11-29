@@ -30,7 +30,7 @@ def test_every_rejected_step_is_named_not_only_the_first(tmp_path):
     for name in ("open-menu", "save-file"):
         reject_step(tmp_path / "user.db", "paint.exe", name)
 
-    found = rejected_steps(flow(), FakeDesktop(controls=[]), tmp_path / "user.db", None)
+    found = rejected_steps(flow(), FakeDesktop(controls=[]), tmp_path / "user.db")
 
     assert found == (("a", "open-menu", "paint.exe"), ("b", "save-file", "paint.exe"))
 

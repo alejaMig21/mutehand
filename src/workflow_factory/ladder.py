@@ -130,7 +130,8 @@ def locate(endpoint: Endpoint, desktop: Desktop) -> tuple[Target | None, str | N
     """The target for this endpoint, or the detailed reason no rung produced one."""
     control = _find(desktop, endpoint.locator)
     if control is not None:
-        return Target(control), None
+        derived = endpoint.derived  # a point of the control itself (a drag end) is kept; any other derived point is a fallback
+        return Target(control, (derived.fx, derived.fy) if derived and derived.anchor == endpoint.locator else None), None
     if endpoint.derived:
         anchor = _find(desktop, endpoint.derived.anchor)
         if anchor is not None:

@@ -8,6 +8,7 @@ import re
 
 import pytest
 from fake_scheduler import FakeScheduler
+from knowledge_pages import knowledge_screen, open_step, step_row
 from test_editor_e2e import DIST, open_page
 
 from workflow_factory import Flow, Locator, Node, Sensitivity, grant_consent, run_flow, save_flow, save_step
@@ -60,8 +61,8 @@ def test_the_name_seen_in_a_run_is_what_the_screens_say_once_the_app_is_closed(t
 
     page = browse()  # the app is closed now
     page.get_by_test_id("palette-open-menu").filter(has_text="Quill Ledger").wait_for()  # the programs its step is learned for
-    page.get_by_test_id("tab-apps").click()
-    page.get_by_test_id("app-row-zzqx.exe").filter(has_text="Quill Ledger").wait_for()
+    knowledge_screen(page)
+    step_row(page, "open-menu").filter(has_text="Quill Ledger").wait_for()
     assert ".exe" not in page.locator("body").inner_text().lower()
 
 
@@ -101,13 +102,12 @@ def test_no_screen_shows_a_file_name_and_each_calls_the_app_the_same(tmp_path, b
     assert shown in page.get_by_test_id("strip-says").inner_text()
     assert_no_file_names(page)
 
-    page.get_by_test_id("tab-apps").click()
-    row = page.get_by_test_id("app-row-zzqx.exe")
+    knowledge_screen(page)
+    row = step_row(page, "press-send")
     row.filter(has_text=shown).wait_for()
-    row.click()
-    card = page.get_by_test_id("app-card-zzqx.exe")
+    card = open_step(page, "press-send")
     card.get_by_role("heading", name=shown).wait_for()
-    card.get_by_test_id("app-permission-Send-click").wait_for()
+    card.get_by_test_id("permission-zzqx.exe-Send-click").wait_for()
     assert_no_file_names(page)
     page.get_by_test_id("tab-home").click()
     page.get_by_test_id("daily-morning").click()
@@ -125,9 +125,9 @@ def test_apps_that_declare_the_same_name_can_still_be_told_apart(tmp_path, brows
         observe(db, FakeDesktop(controls=[], app=app, product_name="Quill Suite"))
 
     page = browse()
-    page.get_by_test_id("tab-apps").click()
-    page.get_by_test_id("app-row-zzqx.exe").filter(has_text="Quill Suite (Zzqx)").wait_for()
-    page.get_by_test_id("app-row-vvrt.exe").filter(has_text="Quill Suite (Vvrt)").wait_for()
+    knowledge_screen(page)
+    step_row(page, "open-menu").filter(has_text="Quill Suite (Zzqx)").wait_for()
+    step_row(page, "stamp").filter(has_text="Quill Suite (Vvrt)").wait_for()
     assert_no_file_names(page)
 
 
@@ -137,8 +137,8 @@ def test_a_declared_name_is_shown_without_an_extension_or_stray_spaces(tmp_path,
     observe(db, FakeDesktop(controls=[], app="zzqx.exe", product_name=declared))
 
     page = browse()
-    page.get_by_test_id("tab-apps").click()
-    page.get_by_test_id("app-row-zzqx.exe").locator("b").filter(has_text=re.compile(f"^{shown}$")).wait_for()
+    knowledge_screen(page)
+    step_row(page, "open-menu").locator("span.muted").filter(has_text=re.compile(f"^{shown}$")).wait_for()
     assert_no_file_names(page)
 
 
@@ -181,11 +181,10 @@ def test_the_node_program_is_chosen_by_keyboard_and_a_long_name_fits_a_narrow_wi
     assert card.evaluate("(e) => e.scrollWidth <= e.clientWidth")  # the name stays inside its node
     fits = "() => document.querySelector('.screen').scrollWidth <= innerWidth"
     assert page.evaluate(fits), ("flow screen", page.evaluate(STICKS_OUT))
-    page.get_by_test_id("tab-apps").click()
-    page.get_by_test_id("app-row-zzqx.exe").click()
-    page.get_by_test_id("app-card-zzqx.exe").wait_for()
+    knowledge_screen(page)
+    open_step(page, "open-menu")
     page.wait_for_timeout(300)
-    assert page.evaluate(fits), ("apps", page.evaluate(STICKS_OUT))
+    assert page.evaluate(fits), ("knowledge", page.evaluate(STICKS_OUT))
     page.get_by_test_id("tab-home").click()
     page.get_by_test_id("flow-morning").wait_for()
     page.wait_for_timeout(300)
@@ -199,15 +198,15 @@ def test_the_node_program_is_chosen_by_keyboard_and_a_long_name_fits_a_narrow_wi
     assert page.evaluate(NOTHING_OVERFLOWS, ".strip, .strip *")
 
 
-def test_the_apps_screen_orders_the_apps_by_the_names_it_shows(tmp_path, browse):
+def test_a_step_lists_its_programs_by_the_names_it_shows(tmp_path, browse):
     db = one_step_flow(tmp_path)
-    save_step(db, step("stamp", "Stamp", app="vvrt.exe"))
+    save_step(db, step("open-menu", "Alpha", app="vvrt.exe"))
     observe(db, FakeDesktop(controls=[], app="zzqx.exe", product_name="Atlas"))
 
     page = browse()
-    page.get_by_test_id("tab-apps").click()
-    page.get_by_test_id("app-row-zzqx.exe").filter(has_text="Atlas").wait_for()
-    assert page.locator(".app-row b").all_inner_texts() == ["Atlas", "Vvrt"]
+    knowledge_screen(page)
+    step_row(page, "open-menu").filter(has_text="Atlas").wait_for()
+    assert step_row(page, "open-menu").locator("span.muted").first.inner_text() == "Atlas, Vvrt"
 
 
 def test_a_run_from_the_editor_shows_the_name_it_has_just_learned(tmp_path, browse):
@@ -263,5 +262,5 @@ def test_the_tutor_seeing_an_app_records_its_name(tmp_path, browse, seen_by):
     seen_by(db, FakeDesktop(controls=[button("Alpha")], app="zzqx.exe", product_name="Quill Ledger"))
 
     page = browse()
-    page.get_by_test_id("tab-apps").click()
-    page.get_by_test_id("app-row-zzqx.exe").filter(has_text="Quill Ledger").wait_for()
+    knowledge_screen(page)
+    step_row(page, "open-menu").filter(has_text="Quill Ledger").wait_for()

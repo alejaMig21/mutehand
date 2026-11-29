@@ -15,7 +15,7 @@ from workflow_factory import (
     save_step,
 )
 from workflow_factory.queue import answer_doubt, dismiss_doubt
-from workflow_factory.steps import list_steps, step_report
+from workflow_factory.steps import list_steps, step_report, write_step
 
 from fake_desktop import FakeDesktop, button, save_flow_on, step
 
@@ -32,11 +32,16 @@ def run_and_wait(server, flow_id, context=None):
 # --- step states: the numbers behind them, and Reject / Restore -----------------------------------
 
 def states(server, app="paint.exe"):
-    return {action["name"]: action["state"] for action in call(server, f"/api/apps/{app}")[1]["steps"]}
+    return {row["name"]: tech["state"] for row in call(server, "/api/knowledge")[1] for tech in row["technologies"] if tech["app"] == app}
+
+
+def permissions(server, step_name, app="paint.exe"):
+    one = call(server, f"/api/knowledge/{step_name}")[1]
+    return next(tech for tech in one["technologies"] if tech["app"] == app)["permissions"]
 
 
 def test_a_step_report_shows_the_numbers_behind_the_confidence(tmp_path):
-    save_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory", factory_successes=50))
+    write_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory", factory_successes=50))
     save_step(tmp_path / "user.db", step("save-file", "Save"))
     steps = {s.name: s for s in list_steps(tmp_path / "user.db", tmp_path / "factory.db")}
 
@@ -48,7 +53,7 @@ def test_a_step_report_shows_the_numbers_behind_the_confidence(tmp_path):
 
 
 def test_a_person_can_reject_a_step_and_restore_it_even_a_factory_one(tmp_path):
-    save_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory"))
+    write_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory"))
     server = make_server(tmp_path)
     try:
         rejected = call(server, "/api/steps/paint.exe/open-menu/reject", "POST", {})
@@ -84,10 +89,10 @@ def test_a_consent_can_be_revoked_over_the_api_but_never_granted(tmp_path):
     server = make_server(tmp_path)
     scope = {"app": "paint.exe", "control": "Send", "action": "click"}
     try:
-        listed = call(server, "/api/apps/paint.exe")[1]["permissions"]
+        listed = permissions(server, "open-menu")
         granted = call(server, "/api/consents", "POST", scope)  # there is no grant route
         revoked = call(server, "/api/consents", "DELETE", scope)
-        after = call(server, "/api/apps/paint.exe")[1]["permissions"]
+        after = permissions(server, "open-menu")
     finally:
         server.stop()
 
@@ -190,7 +195,7 @@ def test_revoking_with_an_incomplete_body_is_a_400_not_a_crash(tmp_path):
 
 
 def test_every_step_of_an_app_needs_a_recheck_once_a_run_saw_a_newer_app_version(tmp_path):
-    save_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory", version="1.0"))
+    write_step(tmp_path / "factory.db", step("open-menu", "Menu", origin="factory", version="1.0"))
     save_step(tmp_path / "user.db", step("save-file", "Save", version="1.0"))
     save_step(tmp_path / "user.db", step("other", "Other", version="2.0"))
     run_flow(Flow(id="f", nodes=[Node("a", "other")]),
@@ -201,7 +206,8 @@ def test_every_step_of_an_app_needs_a_recheck_once_a_run_saw_a_newer_app_version
     finally:
         server.stop()
 
-    assert library == {"open-menu": "to_revalidate", "save-file": "to_revalidate", "other": "suspect"}
+    # the default map's step has not worked here: it is tried, not held back for a version that differs from its lesson's
+    assert library == {"open-menu": "suspect", "save-file": "to_revalidate", "other": "suspect"}
 
 
 def test_an_unexpected_failure_still_leaves_a_run_in_the_history_as_an_error(tmp_path):

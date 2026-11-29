@@ -506,7 +506,7 @@ def test_a_run_that_ends_while_another_screen_is_open_leaves_every_node_in_sight
     with editor(tmp_path, desktop) as page:
         open_flow(page, "row", "c")
         page.get_by_test_id("run").click()
-        page.get_by_test_id("tab-apps").click()
+        page.get_by_test_id("tab-knowledge").click()
         page.wait_for_timeout(2_500)  # the run ends while the canvas is not on screen
         page.get_by_test_id("tab-home").click()
         page.get_by_test_id("open-flow-row").click()

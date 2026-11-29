@@ -7,7 +7,7 @@ const words = (...args) => sentenceOf(...args).join('')
 const meta = (action, extra) => ({ app: 'paint.exe', action, locator: { role: 'button', name: 'Menu' }, ...extra })
 
 test('each way a step acts has its own sentence, with the control and the app', () => {
-  const said = Object.fromEntries(['click', 'select', 'drag', 'type_value', 'type_secret', 'read_value', 'paste_text', 'press_keys']
+  const said = Object.fromEntries(['click', 'select', 'drag', 'type_value', 'set_value', 'type_secret', 'read_value', 'paste_text', 'press_keys']
     .map((action) => [action, words({ step: 'open-menu' }, meta(action))]))
 
   assert.deepEqual(said, {
@@ -15,6 +15,7 @@ test('each way a step acts has its own sentence, with the control and the app', 
     select: 'Selects the Menu button in Paint.',
     drag: 'Drags the Menu button in Paint to another place.',
     type_value: 'Types text into the Menu button in Paint.',
+    set_value: 'Replaces the text of the Menu button in Paint.',
     type_secret: 'Types a saved secret into the Menu button in Paint.',
     read_value: 'Reads what the Menu button shows in Paint.',
     paste_text: 'Pastes text into Paint where the cursor is, once it finds the Menu button.',
@@ -62,13 +63,14 @@ test('a step nobody taught says so, and names the hole of a recipe', () => {
 })
 
 test('how often a step has worked is said only where it is counted', () => {
-  const counts = (successes, failures, counted = true) => workedWords({ successes, failures, counted })
+  const counts = (successes, failures, counted = true, not_tried = successes === 0 && failures === 0) => workedWords({ successes, failures, counted, not_tried })
 
   assert.equal(counts(4, 0), 'It has worked 4 times.')
   assert.equal(counts(1, 0), 'It has worked once.')
-  assert.equal(counts(0, 0), 'It has not worked yet.')
+  assert.equal(counts(0, 0), 'Not tried on this computer yet.') // the one wording of every screen
   assert.equal(counts(4, 1), 'It has worked 4 times. Once it did not do what was expected.')
-  assert.equal(counts(0, 2), 'It has not worked yet. 2 times it did not do what was expected.')
+  assert.equal(counts(0, 2), '2 times it did not do what was expected.')
+  assert.equal(counts(5, 0, true, true), 'Not tried on this computer yet.') // from a map: it worked elsewhere, not here
   assert.equal(counts(3, 0, false), '') // nothing on screen to compare with: nothing is counted
   assert.equal(workedWords(undefined), '')
 })

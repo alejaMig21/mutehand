@@ -22,10 +22,17 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from workflow_factory import daily, schedule
-from workflow_factory.apps import app_detail, app_rows
+from workflow_factory import daily, mapfiles, schedule
 from workflow_factory.attention import attention_items, rejected_by_person
-from workflow_factory.consent import consents, covers, effective_sensitivity, revoke_consent
+from workflow_factory.consent import (
+    consents,
+    covers,
+    effective_sensitivity,
+    grant_consent,
+    needs_consent,
+    revoke_consent,
+    scope_of,
+)
 from workflow_factory.desktop import Desktop, DesktopError, plain_app
 from workflow_factory.flow import clear_emergency_stop, emergency_stop, missing_locators, rejected_steps, run_flow
 from workflow_factory.flows import (
@@ -49,6 +56,22 @@ from workflow_factory.flows import (
     trashed_ids,
 )
 from workflow_factory.knowledge import duplicate_flow
+from workflow_factory.knowledge_screen import knowledge_detail, knowledge_rows
+from workflow_factory.maps import (
+    DEFAULT,
+    copy_map,
+    create_named_map,
+    delete_map,
+    list_maps,
+    move_map,
+    named_map,
+    recently_deleted,
+    restore_map,
+    set_enabled,
+    set_receiving,
+    step_count,
+    switched_off_holder,
+)
 from workflow_factory.nodedata import present, single_node_flow, snapshot
 from workflow_factory.paths import default_user_db
 from workflow_factory.queue import (
@@ -70,7 +93,7 @@ from workflow_factory.steps import (
     step_report,
     step_reports,
 )
-from workflow_factory.tutor import handle, is_private, private_apps, step_context
+from workflow_factory.tutor import handle, is_private, mark_private, private_apps, step_context
 from workflow_factory.upgrade import dismiss_notice
 
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost")  # the only names this server can be bound to
@@ -159,19 +182,27 @@ class ApiServer:
         flow = load_flow(self.user_db, self.factory_db, flow_id)
         if flow is None:
             return 404, None
-        untaught = missing_locators(flow, self.user_db, self.factory_db)
+        untaught = missing_locators(flow, self.user_db)
         if untaught:  # a recipe's hole nobody filled is just a step that was never taught
-            names = ", ".join(f"'{step}' for {plain_app(tech)}" if tech else f"'{step}' (it names no program)"
-                              for _, step, tech in untaught)
-            raise ValueError(f"This flow will not start: {names} {'has' if len(untaught) == 1 else 'have'} not been taught "
-                             "yet. An agent teaches it in a chat.")
+            off, never = [], []  # a step that only a switched-off map holds is named with that map
+            for _, step, tech in untaught:
+                where = switched_off_holder(self.user_db, tech, step) if tech else None
+                if where:
+                    off.append(f"'{step}' for {plain_app(tech)} is in the map '{where.name}', which is switched off")
+                else:
+                    never.append(f"'{step}' for {plain_app(tech)}" if tech else f"'{step}' (it names no program)")
+            reasons = [*off]
+            if never:
+                reasons.append(f"{', '.join(never)} {'has' if len(never) == 1 else 'have'} not been taught yet")
+            advice = [*(["Switch the map on in Knowledge."] if off else []), *(["An agent teaches it in a chat."] if never else [])]
+            raise ValueError(f"This flow will not start: {'; '.join(reasons)}. {' '.join(advice)}")
         try:
-            refused = rejected_steps(flow, self.desktop_for, self.user_db, self.factory_db)
+            refused = rejected_steps(flow, self.desktop_for, self.user_db)
         except DesktopError:
             refused = ()  # the app is not there: the run itself will say so
         lift = []
         if again and refused:
-            found = {(step, tech): find_step(self.user_db, self.factory_db, tech, step) for _, step, tech in refused}
+            found = {(step, tech): find_step(self.user_db, tech, step) for _, step, tech in refused}
             lift = [step for step in found.values() if not rejected_by_person(step_report(self.user_db, step))]
             refused = tuple(r for r in refused if found[r[1], r[2]] not in lift)
         if refused:  # a rejected step is never run: name them all before anything starts
@@ -181,7 +212,7 @@ class ApiServer:
                 raise ValueError(f"You rejected {names}, so trying again would not run {'them' if many else 'it'}. "
                                  "Allow it again first, then try again.")
             raise ValueError(f"This flow will not start: {names} {'is' if len(refused) == 1 else 'are'} rejected. "
-                             "Allow it again on Home or in Apps first.")
+                             "Allow it again on Home or in Knowledge first.")
 
         def prepare() -> None:  # with the run about to start and nothing else holding the flow: doubts close, rejections lift
             for step in lift:
@@ -215,7 +246,7 @@ class ApiServer:
 
         def work() -> None:
             try:
-                result = run_flow(flow, self.desktop_for, self.user_db, self.factory_db,
+                result = run_flow(flow, self.desktop_for, self.user_db,
                                   context=context, progress=progress)
                 final = {"status": result.status, "stopped": result.stopped}
                 with self._runs_lock:
@@ -300,6 +331,59 @@ class ApiServer:
                 return 404, {"error": "no such flow"}
             set_title(self.user_db, flow_id, body["title"])
             return 200, self._flow_view(flow)
+
+    def _map_view(self, m) -> dict:
+        return {"id": m.id, "name": m.name, "origin": m.origin, "enabled": m.enabled, "receiving": m.receiving,
+                "steps": step_count(m)}
+
+    def _maps_view(self) -> list[dict]:
+        """The default map first, then the person's maps from the top layer down: the one that wins is first."""
+        maps = list_maps(self.user_db)
+        return [self._map_view(m) for m in sorted(maps, key=lambda m: m.origin != DEFAULT)]
+
+    def _change_map(self, map_id: str, change: str, body: dict) -> tuple[int, object]:
+        with self._save_lock:
+            try:
+                found = named_map(self.user_db, map_id)
+            except KeyError:
+                return 404, {"error": "no such map"}
+            if change == "copy":
+                return 201, self._map_view(copy_map(self.user_db, map_id, str(body.get("name") or "")))
+            if change == "enabled":
+                if not isinstance(body.get("enabled"), bool):
+                    raise ValueError("Say whether the map is on or off.")
+                set_enabled(self.user_db, map_id, body["enabled"])
+            elif change == "receiving":
+                if not found.enabled and found.origin != DEFAULT:
+                    raise ValueError(f"'{found.name}' is off. Switch it on first, then choose it.")
+                set_receiving(self.user_db, map_id)
+            else:
+                move_map(self.user_db, map_id, str(body.get("direction")))
+            return 200, self._maps_view()
+
+    def _import_map(self, text) -> tuple[int, object]:
+        if not isinstance(text, str):
+            raise ValueError("Choose a file to import.")
+        with self._save_lock:
+            try:
+                return 201, self._map_view(mapfiles.import_map(self.user_db, text))
+            except mapfiles.MapTooLarge as error:
+                return 413, {"error": str(error)}
+
+    def _export_map(self, map_id: str) -> tuple[int, dict]:
+        try:
+            file, left_out = mapfiles.export_map(self.user_db, map_id)
+        except KeyError:
+            return 404, {"error": "no such map"}
+        return 200, {"file": file, "left_out": left_out, "filename": mapfiles.file_name(file["name"])}
+
+    def _delete_or_restore_map(self, map_id: str, restore: bool) -> tuple[int, object]:
+        with self._save_lock:
+            try:
+                (restore_map if restore else delete_map)(self.user_db, map_id)
+            except KeyError:
+                return 404, {"error": "nothing was deleted under this name" if restore else "no such map"}
+            return 200, self._maps_view()
 
     def _schedule_extra(self) -> list[str]:
         return ["--user-db", str(self.user_db)] if self.user_db != default_user_db() else []
@@ -495,9 +579,9 @@ class ApiServer:
                 return header.startswith("Bearer ") and hmac.compare_digest(
                     header[7:].encode(), api.token.encode())  # bytes: a non-ASCII value must not raise
 
-            def _body(self) -> dict:
+            def _body(self, limit: int = MAX_BODY_BYTES) -> dict:
                 size = int(self.headers.get("Content-Length") or 0)
-                if not 0 <= size <= MAX_BODY_BYTES:
+                if not 0 <= size <= limit:
                     raise ValueError("bad Content-Length")
                 # a number that is not finite would be sent back as text no browser can read
                 body = json.loads(self.rfile.read(size) or b"{}", parse_constant=_finite, parse_float=_finite)
@@ -531,7 +615,7 @@ class ApiServer:
                     api.quit_requested.set()
                     return self._send(202, {"ok": True})
                 if method == "GET" and path == "/api/steps":
-                    steps = list_steps(api.user_db, api.factory_db)
+                    steps = list_steps(api.user_db)
                     context = step_context(api.user_db, steps)  # what the node panel searches: tags and technologies
                     query, tech = (self.query.get("q") or [""])[0], (self.query.get("tech") or [""])[0]
                     rows = []
@@ -547,12 +631,40 @@ class ApiServer:
                 if notice_match and method == "POST":
                     dismiss_notice(api.user_db, notice_match[1])
                     return self._send(200, {"ok": True})
-                if method == "GET" and path == "/api/apps":
-                    return self._send(200, app_rows(api.user_db, api.factory_db, (self.query.get("q") or [""])[0]))
-                app_match = re.fullmatch(r"/api/apps/([^/]+)", path)
-                if app_match and method == "GET":
-                    app = app_detail(api.user_db, api.factory_db, urllib.parse.unquote(app_match[1]))
-                    return self._send(200, app) if app else self._send(404, {"error": "no such app"})
+                if method == "GET" and path == "/api/knowledge":
+                    return self._send(200, knowledge_rows(api.user_db))
+                step_match = re.fullmatch(r"/api/knowledge/([^/]+)", path)
+                if step_match and method == "GET":
+                    one = knowledge_detail(api.user_db, api.factory_db, urllib.parse.unquote(step_match[1]))
+                    return self._send(200, one) if one else self._send(404, {"error": "no such step"})
+                if path == "/api/maps" and method in ("GET", "POST"):
+                    if method == "GET":
+                        return self._send(200, api._maps_view())
+                    with api._save_lock:
+                        return self._send(201, api._map_view(create_named_map(api.user_db, str(self._body().get("name") or ""))))
+                if path == "/api/maps/deleted" and method == "GET":  # what Undo can still bring back, e.g. after a reload
+                    return self._send(200, recently_deleted(api.user_db))
+                if path == "/api/maps/import" and method == "POST":  # the file travels as text inside the request
+                    room = 2 * mapfiles.MAX_MAP_BYTES + MAX_BODY_BYTES  # quoting a text can double it
+                    if int(self.headers.get("Content-Length") or 0) > room:
+                        return self._send(413, {"error": str(mapfiles.too_large())})
+                    return self._send(*api._import_map(self._body(room).get("text")))
+                map_file = re.fullmatch(r"/api/maps/([\w.-]+)/export", path)
+                if map_file and method == "GET":
+                    return self._send(*api._export_map(map_file[1]))
+                map_trash = re.fullmatch(r"/api/maps/([\w.-]+)(/restore)?", path)
+                if map_trash and (method, bool(map_trash[2])) in (("DELETE", False), ("POST", True)):
+                    return self._send(*api._delete_or_restore_map(map_trash[1], bool(map_trash[2])))
+                map_match = re.fullmatch(r"/api/maps/([\w.-]+)/(enabled|receiving|move|copy)", path)
+                if map_match and method == "POST":
+                    return self._send(*api._change_map(map_match[1], map_match[2], self._body()))
+                private_match = re.fullmatch(r"/api/technologies/([^/]+)/private", path)
+                if private_match and method == "POST":  # one way: a technology can only be made more private
+                    app = urllib.parse.unquote(private_match[1])
+                    if not any(plain_app(s.app) == plain_app(app) for s in list_steps(api.user_db, light=True)):
+                        return self._send(404, {"error": "no such technology"})
+                    mark_private(api.user_db, app)
+                    return self._send(200, {"private": True})
                 if method == "GET" and path == "/api/app-names":
                     return self._send(200, app_names(api.user_db))
                 if path == "/api/schedules":
@@ -617,18 +729,24 @@ class ApiServer:
                         return self._send(202, {"run_id": run_id})
                     return self._send(code, {"error": {404: "no such flow", 409: "this flow is already running",
                                                        429: "too many runs at once"}[code]})
-                mark = re.fullmatch(r"/api/steps/([^/]+)/([^/]+)/(reject|restore)", path)
+                mark = re.fullmatch(r"/api/steps/([^/]+)/([^/]+)/(reject|restore|permission)", path)
                 if mark and method == "POST":  # a step name is free text: the browser sends it percent-encoded
                     app, name = urllib.parse.unquote(mark[1]), urllib.parse.unquote(mark[2])
-                    found = find_step(api.user_db, api.factory_db, app, name) or next(
-                        (s for s in list_steps(api.user_db, api.factory_db, light=True)  # a private app's step is named by handle
+                    found = find_step(api.user_db, app, name) or next(
+                        (s for s in list_steps(api.user_db, light=True)  # a private app's step is named by handle
                          if s.app == app and handle(s.app, s.name) == name), None)
                     if found is None:
                         return self._send(404, {"error": "no such step"})
                     name = found.name
+                    if mark[3] == "permission":  # what the step itself needs, so the browser never names a control
+                        if not needs_consent(api.user_db, found):
+                            raise ValueError("this step does not need a permission")
+                        scope = scope_of(found)
+                        grant_consent(api.user_db, scope.app, scope.control, scope.action)
+                        return self._send(200, {"step": name, "action": "permission"})
                     (reject_step if mark[3] == "reject" else restore_step)(api.user_db, app, name)
                     return self._send(200, {"step": name, "action": mark[3]})
-                if path == "/api/consents" and method == "DELETE":  # revoke only: granting happens at teaching time
+                if path == "/api/consents" and method == "DELETE":  # revoke only: a permission is granted when teaching or in a step detail
                     body = self._body()
                     control = next((c.control for c in consents(api.user_db) if c.app == body["app"]  # a private app's control is a handle
                                     and handle("control", c.control) == body["control"]), body["control"])
@@ -756,6 +874,7 @@ def _safety(user_db: Path, steps: list) -> list[dict]:
         sensitive = effective_sensitivity(step) is not None
         marks.append({"state": report["state"], "private": is_private(user_db, step.app, private),
                       "successes": report["successes"], "failures": report["failures"], "counted": bool(step.effect),
+                      "not_tried": report["not_tried"],
                       "adapted_from": adapted.get((step.app, step.name)),
                       "consent": ("given" if covers(granted, step) else "missing") if sensitive else "none"})
     return marks

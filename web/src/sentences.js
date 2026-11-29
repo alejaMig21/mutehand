@@ -4,6 +4,7 @@
 // what was typed. In a private app the control's name may be screen content, so only its role is said.
 
 import { appLabel } from './catalog.js'
+import { NOT_TRIED } from './knowledge.js'
 import { roleWords } from './words.js'
 
 // action -> what comes before and after the control
@@ -12,6 +13,7 @@ const ACTIONS = {
   select: (app) => ['Selects', ` in ${app}.`],
   drag: (app) => ['Drags', ` in ${app} to another place.`],
   type_value: (app) => ['Types text into', ` in ${app}.`],
+  set_value: (app) => ['Replaces the text of', ` in ${app}.`],
   type_secret: (app) => ['Types a saved secret into', ` in ${app}.`],
   read_value: (app) => ['Reads what', ` shows in ${app}.`],
   paste_text: (app) => [`Pastes text into ${app} where the cursor is, once it finds`, '.'],
@@ -79,8 +81,8 @@ const times = (n) => (n === 1 ? 'once' : `${n} times`)
 // Only an action that leaves something on screen to compare with is counted: the others say nothing.
 export function workedWords(meta) {
   if (!meta?.counted) return ''
-  const worked = meta.successes ? `It has worked ${times(meta.successes)}.` : 'It has not worked yet.'
+  const worked = meta.not_tried && !meta.failures ? `${NOT_TRIED}.` : meta.successes ? `It has worked ${times(meta.successes)}.` : ''
   if (!meta.failures) return worked
   const failed = times(meta.failures)
-  return `${worked} ${failed.charAt(0).toUpperCase()}${failed.slice(1)} it did not do what was expected.`
+  return `${worked} ${failed.charAt(0).toUpperCase()}${failed.slice(1)} it did not do what was expected.`.trim()
 }

@@ -59,7 +59,7 @@ export const FIELD_SPECS = {
 
 // The editable fields of a node. A step that types text takes a `text` field.
 export function fieldsOf(node, meta = {}) {
-  if (!node.kind || node.kind === 'step') return meta.action === 'type_value' ? [{ name: 'text', label: 'Text to type' }] : []
+  if (!node.kind || node.kind === 'step') return ['type_value', 'set_value'].includes(meta.action) ? [{ name: 'text', label: 'Text to type' }] : []
   const specs = FIELD_SPECS[node.kind === 'data' ? `data:${node.op}` : node.kind] ?? []
   return specs.filter((spec) => !spec.when || spec.when(node))
 }

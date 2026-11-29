@@ -395,6 +395,9 @@ class AgentDesktop:
     def type_text(self, control: Control, text: str) -> None:
         self._enter(control, text)
 
+    def set_value(self, control: Control, text: str) -> None:
+        self._call(["set-value", control.ref, "--stdin"], stdin=text)  # replaces what the field held; takes no focus
+
     def press_key(self, key: str) -> None:
         self._call(["--headed", "press", key])  # real input: it goes to whichever window is in the foreground
 

@@ -10,8 +10,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
-from workflow_factory import flows, recipes, tutor
+from workflow_factory import content_report, flows, recipes, tutor
 from workflow_factory.agent_desktop import AgentDesktop, AgentDesktopError
 from workflow_factory.dataops import OPS
 from workflow_factory.desktop import Desktop
@@ -66,17 +67,28 @@ def build_server(user_db: Path, desktop_for: Callable[[str], Desktop], factory_d
     def teach_step(
         app: str, name: str, role: str, control_name: str, automation_id: str | None = None,
         action: str = "click", sensitive: str | None = None, secret_ref: str | None = None,
-        tags: list[str] | None = None,
+        tags: list[str] | None = None, point: list[float] | None = None, to_role: str | None = None,
+        to_control_name: str | None = None, to_automation_id: str | None = None, to_point: list[float] | None = None,
     ) -> dict:
         """Do the action once, measure its effect and save the step at once. Name the step by what it does
         ("Save"), never by a program: a name with a technology in it is refused. Teaching the same name on another
         app adds a locator there, with the same action: a different action under a known name is refused
         (action_differs). `tags` are optional pattern tags ("file", "mouse") kept with the step. An action that writes
         text only checks that the control can be reached: nothing is clicked or written. A sensitive
-        action returns consent_required: ask the user, then call record_consent and teach again."""
+        action returns consent_required: ask the user, then call record_consent and teach again.
+        action="drag" takes `point` [fx, fy] (fractions 0 to 1 of the control: 0,0 top left, 1,1 bottom right) and
+        `to_point` [fx, fy] of the destination, which is the same control unless `to_role` and `to_control_name`
+        (`to_automation_id`) name another. Bad fractions or a missing control are refused before the app is touched
+        (invalid_point, control_not_found, destination_not_found). A drag takes the mouse and the foreground window:
+        warn the user to keep their hands off while it is taught. action="set_value" replaces the whole value of a text
+        control with the node's text (type_value inserts and keeps what was there; use set_value for a field that
+        already holds something, such as a file name); like type_value it only proves the control here. action="click"
+        may take one `point` [fx, fy] of the control for a control whose normal click does nothing: it is then a
+        physical click at that spot, so the program must be in front (wrong_window otherwise) and the mouse is taken."""
+        to = Locator(to_role, to_control_name, to_automation_id) if to_role and to_control_name else None
         return tutor.teach_step(
             user_db, desktop_for(app), name, Locator(role, control_name, automation_id), action,
-            Sensitivity(sensitive) if sensitive else None, secret_ref, tags)
+            Sensitivity(sensitive) if sensitive else None, secret_ref, tags, point, to, to_point)
 
     @server.tool(name="teach_lesson")
     @_code_only
@@ -144,7 +156,17 @@ def build_server(user_db: Path, desktop_for: Callable[[str], Desktop], factory_d
         known on and its state. Narrow it by technology (a program), by tag (a pattern tag or a technology name) or by
         text (words that start a word of the name or tags; capitals and accents do not matter). A private technology's
         steps are only counted, never named."""
-        return tutor.known_steps(user_db, factory_db, technology, tag, query)
+        return tutor.known_steps(user_db, technology, tag, query)
+
+    @server.tool(name="describe_map")
+    def describe_map(map: str) -> dict:
+        """Everything one knowledge map contains, by the map's name (or id; the default map is "default"): the programs
+        with their versions, the step names with their tags, the size of each stored image, how many secret references
+        it holds and every stored text field. A private technology's steps are only counted, never named or shown."""
+        try:
+            return content_report.describe(user_db, map)
+        except ValueError as error:
+            raise ToolError(str(error)) from None  # a plain error would reach the tutor without its text
 
     @server.tool(name="list_node_kinds")
     def list_node_kinds() -> dict:

@@ -34,7 +34,7 @@ def served_data(tmp_path, dataset):
 @pytest.mark.parametrize("dataset", ["everyday", "many-apps"])
 def test_the_persona_data_is_built_with_generic_steps_tags_and_nodes_that_name_their_technology(tmp_path, dataset):
     db = served_data(tmp_path, dataset)
-    steps = list_steps(db, None)
+    steps = list_steps(db)
     technologies = {s.app for s in steps}
 
     by_name = {}
@@ -61,3 +61,73 @@ def test_runs_on_the_harness_are_dated_today_so_a_new_run_is_never_older_than_a_
     db = served_data(tmp_path, "everyday")
     today = datetime.now(UTC).date().isoformat()
     assert {run["at"][:10] for run in last_runs(db).values()} == {today}  # the stand-in desktop's clock was fixed in 2026-01-01
+
+
+def test_the_first_day_variant_with_a_step_holds_exactly_one_step_and_no_flow(tmp_path):
+    db = served_data(tmp_path, "first-day-step")
+    assert [s.name for s in list_steps(db)] == ["open-menu"] and not list_flows(db, None)
+
+
+def maps_of(db):
+    from workflow_factory.maps import list_maps
+
+    return list_maps(db)
+
+
+@pytest.mark.parametrize("dataset", ["first-day", "first-day-step", "everyday", "many-apps"])
+def test_every_dataset_has_a_default_map_of_its_own_so_personas_do_not_depend_on_the_packaged_one(tmp_path, dataset):
+    from workflow_factory.maps import default_map_path
+
+    db = served_data(tmp_path, dataset)
+    default = next(m for m in maps_of(db) if m.origin == "default")
+
+    assert default_map_path() == default.path and default.path.parent == db.parent  # the stand-in, inside the data folder
+    assert default.path.name != "default_map.db"
+
+
+@pytest.mark.parametrize("dataset", ["everyday", "many-apps"])
+def test_the_busy_datasets_hold_a_default_map_with_steps_a_user_map_that_receives_and_an_imported_map_made_by_import(tmp_path, dataset):
+    from workflow_factory.maps import step_count
+
+    db = served_data(tmp_path, dataset)
+    by_origin = {m.origin: m for m in maps_of(db)}
+
+    assert set(by_origin) == {"default", "mine", "imported"}
+    assert by_origin["mine"].name == "My knowledge" and by_origin["mine"].receiving
+    assert not by_origin["default"].receiving and not by_origin["imported"].receiving
+    assert all(step_count(m) for m in by_origin.values())
+    assert by_origin["imported"].path.parent == db.parent / "maps"  # the import path copies the steps into a map file of its own
+    assert {m.enabled for m in by_origin.values()} == {True, False}  # a mix of switches
+    assert not (db.parent / "export-scratch").exists()  # the map file the harness exported to import is gone
+
+
+def test_the_user_map_holds_the_steps_the_dataset_teaches_and_the_default_one_holds_none_of_them(tmp_path):
+    from workflow_factory.mapfiles import map_steps
+
+    db = served_data(tmp_path, "everyday")
+    mine = next(m for m in maps_of(db) if m.origin == "mine")
+    default = next(m for m in maps_of(db) if m.origin == "default")
+
+    assert {s.app for s in map_steps(mine)} == {"excel.exe", "winword.exe", "notepad.exe"}
+    assert not {s.app for s in map_steps(mine)} & {s.app for s in map_steps(default)}
+
+
+@pytest.mark.parametrize("dataset", ["first-day", "first-day-step"])
+def test_the_small_first_day_datasets_keep_an_empty_default_map(tmp_path, dataset):
+    from workflow_factory.maps import step_count
+
+    db = served_data(tmp_path, dataset)
+    assert step_count(next(m for m in maps_of(db) if m.origin == "default")) == 0
+
+
+def test_the_first_day_real_dataset_starts_with_the_packaged_default_map_on_and_no_steps_of_the_person(tmp_path):
+    from workflow_factory.mapfiles import map_steps
+    from workflow_factory.maps import default_map_path
+
+    db = served_data(tmp_path, "first-day-real")
+    default = next(m for m in maps_of(db) if m.origin == "default")
+    mine = [m for m in maps_of(db) if m.origin == "mine"]
+
+    assert default.enabled and default.path == default_map_path() and default.path.name == "default_map.db"
+    assert not list_flows(db, None) and all(not map_steps(m) for m in mine)
+    assert {"Type text", "Bold"} <= {s.name for s in list_steps(db)}  # the real Word and Notepad steps

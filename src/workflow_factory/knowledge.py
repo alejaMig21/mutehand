@@ -29,6 +29,7 @@ from workflow_factory.flows import (
     stored_info,
 )
 from workflow_factory.legacy import upgrade_knowledge
+from workflow_factory.maps import receiving_map
 from workflow_factory.paths import default_user_db
 from workflow_factory.steps import (
     SCHEMA as STEP_SCHEMA,
@@ -43,6 +44,7 @@ from workflow_factory.steps import (
     step_from_dict,
     step_report,
     step_to_dict,
+    write_step,
 )
 
 FORMAT_VERSION = 1
@@ -53,7 +55,7 @@ FLOW_ID = re.compile(r"[\w.-]+")
 def export_knowledge(user_db: Path) -> dict:
     flows = [load_flow(user_db, None, entry["id"]) for entry in list_flows(user_db, None)]
     steps = []
-    for step in list_steps(user_db, None):
+    for step in list_steps(user_db):
         data = step_to_dict(step)
         if step_report(user_db, step)["state"] == "rejected":
             data["status"] = "rejected"  # a person's rejection travels with the step
@@ -98,7 +100,9 @@ def import_knowledge(user_db: Path, data: dict, overwrite: bool = False) -> None
     imported, and a step or flow the person already has is never replaced unless `overwrite`.
     """
     steps, flows = _parse(data, Origin.LOCAL)
-    clashes = [f"step {step.name!r}" for step in steps if find_step(user_db, None, step.app, step.name)]
+    if steps:
+        receiving_map(user_db)  # refuse before anything is changed when no map can take the steps
+    clashes = [f"step {step.name!r}" for step in steps if find_step(user_db, step.app, step.name)]
     clashes += [f"flow {flow.id!r}" for flow, _ in flows if load_flow(user_db, None, flow.id)]
     if clashes and not overwrite:
         raise ValueError("already exists: " + ", ".join(clashes) + " (use overwrite to replace)")
@@ -118,7 +122,7 @@ def build_factory(out_path: Path, data: dict) -> None:
             db.execute(STEP_SCHEMA)
             db.execute(FLOW_SCHEMA)
         for step in steps:
-            save_step(temporary, step)
+            write_step(temporary, step)
         for flow, words in flows:
             save_flow(temporary, flow, **words)
         os.replace(temporary, out_path)
@@ -152,7 +156,9 @@ def _read_json(path: Path):
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="workflow_factory.knowledge")
+    parser = argparse.ArgumentParser(
+        prog="workflow_factory.knowledge",
+        description="The older command line path for factory flow templates. Knowledge maps are managed in the Knowledge screen.")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser("export", help="write the user knowledge (steps and flows) as JSON")
     export.add_argument("--user-db", type=Path, default=default_user_db())

@@ -70,13 +70,14 @@ def test_a_database_written_before_the_rename_opens_with_every_step_intact(tmp_p
     user_db = tmp_path / "user.db"
     legacy_database(user_db)
 
-    steps = list_steps(user_db, None)
+    steps = list_steps(user_db)
 
     assert [(s.app, s.name, s.locator.name) for s in steps] == [("paint.exe", "pencil", "Pencil")]
-    assert find_step(user_db, None, "paint.exe", "pencil") is not None
+    assert find_step(user_db, "paint.exe", "pencil") is not None
     with closing(sqlite3.connect(user_db)) as db:
         assert db.execute("SELECT local_successes, local_failures FROM step_state").fetchall() == [(5, 1)]  # counters kept
-    assert {"steps", "step_state"} <= tables(user_db) and not {"lessons", "lesson_state"} & tables(user_db)
+    # the steps moved on into the person's first map; the counters stayed
+    assert "step_state" in tables(user_db) and not {"lessons", "lesson_state", "steps"} & tables(user_db)
 
 
 def test_a_doubt_left_before_the_rename_is_still_listed_under_its_step(tmp_path):
@@ -92,8 +93,8 @@ def test_opening_a_migrated_database_again_changes_nothing(tmp_path):
     user_db = tmp_path / "user.db"
     legacy_database(user_db)
 
-    first = list_steps(user_db, None)
-    second = list_steps(user_db, None)
+    first = list_steps(user_db)
+    second = list_steps(user_db)
 
     assert first == second and len(second) == 1
 
@@ -123,17 +124,8 @@ def test_a_knowledge_file_exported_before_the_rename_still_imports(tmp_path):
 
     import_knowledge(target, exported)
 
-    assert [s.name for s in list_steps(target, None)] == ["pencil"]
+    assert [s.name for s in list_steps(target)] == ["pencil"]
     assert [n.step for n in load_flow(target, None, "draw").nodes] == ["pencil"]
-
-
-def test_a_read_only_factory_file_that_still_calls_its_table_lessons_is_read(tmp_path):
-    factory = tmp_path / "factory.db"
-    legacy_database(factory)
-
-    steps = list_steps(tmp_path / "user.db", factory)
-
-    assert [s.name for s in steps] == ["pencil"]
 
 
 def test_the_old_api_path_still_answers_like_the_new_one(tmp_path):

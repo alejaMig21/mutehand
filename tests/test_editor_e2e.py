@@ -14,6 +14,7 @@ import pytest
 
 from workflow_factory import Flow, Node, load_flow, save_step
 from workflow_factory.api import ApiServer
+from workflow_factory.steps import write_step
 
 from fake_desktop import FakeDesktop, button, save_flow_on, save_flow_paint, step
 
@@ -32,7 +33,7 @@ def editor(tmp_path):
         pytest.fail("src/workflow_factory/web is missing: run `npm install && npm run build` in web/")
     save_step(tmp_path / "user.db", step("open-menu", "Alpha"))
     save_step(tmp_path / "user.db", step("save-file", "Beta"))
-    save_step(tmp_path / "factory.db", step("factory-only", "Gamma", origin="factory"))
+    write_step(tmp_path / "factory.db", step("factory-only", "Gamma", origin="factory"))
     desktop = FakeDesktop(controls=[button("Alpha"), button("Beta")])
     server = ApiServer(tmp_path / "user.db", tmp_path / "factory.db", lambda app: desktop,
                        token="e2e-token", web_dir=DIST)
@@ -169,7 +170,7 @@ def test_a_sensitive_step_is_marked_in_words_in_the_palette_not_only_by_colour(e
 
 
 def open_page(playwright, server, screen="editor"):
-    """A new headless page. "editor" opens an empty flow from Home, the way a person reaches the flow screen; "apps" the Apps
+    """A new headless page. "editor" opens an empty flow from Home, the way a person reaches the flow screen; "knowledge" the Knowledge
     tab; None leaves it where a person first lands (Home)."""
     browser = playwright.chromium.launch(
         headless=True, executable_path=HEADLESS_SHELL[0] if HEADLESS_SHELL else None)

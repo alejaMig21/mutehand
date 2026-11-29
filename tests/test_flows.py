@@ -1,4 +1,5 @@
 from workflow_factory import Flow, Node, load_flow, save_flow
+from workflow_factory.steps import write_step
 
 FLOW = Flow(id="morning", nodes=[Node("a", "open-menu", inputs=(("text", "str"),)),
                                  Node("choose", kind="if", on="a", equals="revealed", then="b"),
@@ -34,12 +35,12 @@ def test_loading_an_unknown_flow_gives_none_even_without_a_factory_file(tmp_path
 
 
 def test_a_factory_file_that_has_steps_but_no_flows_is_simply_empty_of_flows(tmp_path):
-    from workflow_factory import list_flows, save_step
+    from workflow_factory import list_flows
 
     from fake_desktop import step
 
     factory_db, user_db = tmp_path / "factory.db", tmp_path / "user.db"
-    save_step(factory_db, step("x", "X", origin="factory"))  # a factory file with only steps
+    write_step(factory_db, step("x", "X", origin="factory"))  # a factory file with only steps
     save_flow(user_db, FLOW)
 
     assert list_flows(user_db, factory_db) == [{"id": "morning", "origin": "local"}]

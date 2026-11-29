@@ -15,7 +15,7 @@ EXPECTED_TOOLS = {
     "observe_app", "mark_app_private", "set_study_order", "study_status", "teach_step", "teach_lesson",  # teach_lesson: old name
     "list_open_doubts", "answer_doubt", "record_consent",
     "save_recipe", "list_recipes", "apply_recipe", "mark_step_known",
-    "list_known_steps", "create_flow", "flow_status", "list_node_kinds",  # building a flow from a description
+    "list_known_steps", "describe_map", "create_flow", "flow_status", "list_node_kinds",  # building a flow from a description
 }
 FORBIDDEN = ("force", "trace", "screenshot", "debug")
 
@@ -132,11 +132,11 @@ def test_teaching_the_same_name_on_another_technology_adds_a_locator_and_keeps_t
     db = tmp_path / "user.db"
 
     first = teach(server, "paint.exe", "Save", "Save")
-    record_outcome(db, find_step(db, None, "paint.exe", "Save"), True)
+    record_outcome(db, find_step(db, "paint.exe", "Save"), True)
     second = teach(server, "excel.exe", "Save", "Save as")
 
     assert first["status"] == second["status"] == "saved"
-    rows = {s.app: s for s in list_steps(db, None)}
+    rows = {s.app: s for s in list_steps(db)}
     assert set(rows) == {"paint.exe", "excel.exe"} and {s.name for s in rows.values()} == {"Save"}
     assert rows["paint.exe"].locator.name == "Save" and rows["excel.exe"].locator.name == "Save as"
     assert rows["paint.exe"].effect != rows["excel.exe"].effect  # each locator keeps what it measured
@@ -159,7 +159,7 @@ def test_a_name_with_a_technology_in_it_is_refused_before_the_app_is_touched_and
         assert answer["status"] == "name_has_technology"
         assert "must say what it does" in answer["message"] and "technology" in answer["message"]
     assert excel.calls == []  # the refusal came before the app was touched
-    assert [s.app for s in list_steps(tmp_path / "user.db", None)] == ["paint.exe"]
+    assert [s.app for s in list_steps(tmp_path / "user.db")] == ["paint.exe"]
 
 
 def test_a_name_that_only_looks_like_a_technology_is_taught(tmp_path):
@@ -211,7 +211,7 @@ def test_the_tutor_lists_what_the_apprentice_already_knows_of_an_app(tmp_path):
     result = payload(ask(server_for(tmp_path, {}), "list_known_steps", {"technology": "paint.exe"}))["result"]
 
     assert sorted(entry["name"] for entry in result) == ["open-menu", "save-file"]
-    assert all(set(entry) == {"name", "action", "tags", "technologies", "state"} for entry in result)
+    assert all(set(entry) == {"name", "action", "tags", "technologies", "maps", "state"} for entry in result)
 
 
 def test_a_flow_made_from_steps_the_apprentice_knows_is_saved_ready_and_titled(tmp_path):
@@ -397,7 +397,7 @@ def test_a_step_known_on_several_technologies_is_listed_once_with_all_of_them_an
 
     assert sorted(result) == ["Pick colour", "Save", "Éxport data"]
     assert result["Save"]["technologies"] == ["notepad.exe", "paint.exe"] and result["Save"]["tags"] == ["file"]
-    assert set(result["Save"]) == {"name", "action", "tags", "technologies", "state"}
+    assert set(result["Save"]) == {"name", "action", "tags", "technologies", "maps", "state"}
 
 
 def test_listing_by_technology_by_tag_and_by_text(tmp_path):
@@ -446,7 +446,7 @@ def test_a_known_name_taught_with_another_action_on_a_new_technology_is_refused_
     again = teach(server, "excel.exe", "Save", "Save as")  # the same action: a locator is added
 
     assert refused["status"] == "action_differs" and "'click'" in refused["message"] and "its own name" in refused["message"]
-    assert find_step(db, None, "excel.exe", "Save") is not None and again["status"] == "saved"
+    assert find_step(db, "excel.exe", "Save") is not None and again["status"] == "saved"
     assert len(excel.clicks) == 1  # only the second call touched the app
 
 
