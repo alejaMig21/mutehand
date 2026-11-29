@@ -183,7 +183,7 @@ def test_take_back_does_not_talk_about_teaching_in_a_chat_in_words_nobody_heard(
         open_step(page, "Send")
         page.get_by_role("button", name="Take back").click()
         words = page.get_by_test_id("take-back-ask").inner_text()
-        assert "while teaching" not in words and "give it again on this step" in words
+        assert "while teaching" not in words and "give it again" not in words  # no step needs it: there is nothing to give
 
 
 def test_the_steps_keep_their_order_after_something_is_fixed(tmp_path):

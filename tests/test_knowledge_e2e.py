@@ -127,7 +127,8 @@ def test_a_step_opens_program_by_program_with_its_state_blocked_first_and_the_ma
         excel = technology(card, "excel.exe")
         assert "Microsoft Excel" in excel.inner_text() and ".exe" not in card.inner_text()
         assert "From Default knowledge" in excel.inner_text()
-        assert "Not confirmed on this machine" in excel.get_by_test_id("not-confirmed-excel.exe").inner_text()
+        assert excel.get_by_test_id("state-excel.exe").inner_text() == "Not tried on this computer yet"
+        assert excel.get_by_test_id("not-confirmed-excel.exe").is_visible()
         assert technology(card, "paint.exe").get_by_test_id("not-confirmed-paint.exe").count() == 0
         assert "From My knowledge" in technology(card, "paint.exe").inner_text()
 
@@ -144,7 +145,7 @@ def test_a_copy_of_the_default_map_keeps_the_mark_until_a_step_has_worked_here(t
         card = open_step(page, "Save")
         excel = technology(card, "excel.exe")
         assert f"From {copy.name}" in excel.inner_text()
-        assert "Not confirmed on this machine" in excel.get_by_test_id("not-confirmed-excel.exe").inner_text()
+        assert excel.get_by_test_id("state-excel.exe").inner_text() == "Not tried on this computer yet"
 
         record_outcome(db, next(s for s in list_steps(db) if s.name == "Save"), True)
         step_row(page, "Save").click()  # close the detail and open it again: it is read anew
@@ -192,7 +193,7 @@ def test_a_step_to_learn_again_after_an_update_says_so_and_gives_the_message_wit
         card = open_step(page, "Step 3")
         relearn = card.get_by_test_id("relearn-excel.exe")
         assert "Microsoft Excel was updated" in relearn.inner_text() and "learned again" in relearn.inner_text()
-        assert card.get_by_test_id("state-excel.exe").inner_text() == "Has to be learned again"
+        assert card.get_by_test_id("state-excel.exe").inner_text() == "Has to be learned again after an update"
 
         card.get_by_test_id("message-relearn-excel.exe").click()
 
@@ -229,7 +230,7 @@ def test_taking_a_permission_back_asks_first_says_what_stops_removes_only_that_c
         asked = card.get_by_test_id("take-back-ask")
         assert "This flow will stop: “Weekly report”" in asked.inner_text()
         assert "The step “Send” will not run without it." in asked.inner_text()
-        assert "give it again on this step" in asked.inner_text()
+        assert "give it again here" in asked.inner_text()
         assert len(consents(db)) == 3  # nothing happened yet
 
         asked.get_by_role("button", name="Keep it").click()

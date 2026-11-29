@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setAppNames } from './catalog.js'
-import { MAX_MAP_BYTES, deletedWords, exportedWords, fileTooLarge, importedWords, restoredWords, knowledgeList, knowledgeTarget, mapWords, movedWords, noteWords, permissionWords, stateWords, takeBackWords, teachMessage, giveWords } from './knowledge.js'
+import { MAX_MAP_BYTES, deletedWords, exportedWords, fileTooLarge, importedWords, restoredWords, copiedWords, notTriedWords, NOT_TRIED, knowledgeList, knowledgeTarget, mapWords, movedWords, noteWords, permissionWords, stateWords, takeBackWords, teachMessage, giveWords } from './knowledge.js'
 import { relearnMessage } from './stopped.js'
 
 const tech = (app, extra) => ({ app, private: false, state: 'suspect', not_confirmed: false, map: 'My knowledge', ...extra })
@@ -35,7 +35,8 @@ test('a row has a note only when something needs the person', () => {
 test('a technology says in plain words how far it can be trusted', () => {
   assert.deepEqual(stateWords(tech('a.exe', { state: 'trusted' })), { words: 'Trusted', tone: 'ok' })
   assert.deepEqual(stateWords(tech('a.exe', { state: 'suspect' })), { words: 'Not proven yet', tone: 'info' })
-  assert.deepEqual(stateWords(tech('a.exe', { state: 'to_revalidate' })), { words: 'Has to be learned again', tone: 'warn' })
+  assert.deepEqual(stateWords(tech('a.exe', { state: 'suspect', not_confirmed: true })), { words: 'Not tried on this computer yet', tone: 'info' })
+  assert.deepEqual(stateWords(tech('a.exe', { state: 'to_revalidate' })), { words: 'Has to be learned again after an update', tone: 'warn' })
   assert.deepEqual(stateWords(tech('a.exe', { state: 'rejected' })), { words: 'Blocked', tone: 'bad' })
 })
 
@@ -59,9 +60,19 @@ test('taking a permission back says which flows and steps stop working, by the d
   assert.doesNotMatch(hidden, /Ana|4471/)
 })
 
-test('taking a permission back says where to give it again', () => {
-  const words = takeBackWords({ stops: stops([], []) }, false)
-  assert.match(words, /give it again on this step/)
+test('taking a permission back says where to give it again, and nothing when no step could use it', () => {
+  assert.match(takeBackWords({ stops: stops(['Send'], []) }, false, true), /You can give it again here\./)
+  assert.match(takeBackWords({ stops: stops(['Send'], []) }, false, false), /give it again on the step that needs it/)
+  assert.doesNotMatch(takeBackWords({ stops: stops([], []) }, false, false), /give it again/)
+})
+
+test('one wording says a step has not worked on this computer yet, on a row and in the filter', () => {
+  assert.equal(NOT_TRIED, 'Not tried on this computer yet')
+  assert.equal(notTriedWords(row('Save', [tech('a.exe'), tech('b.exe', { not_confirmed: true })])), NOT_TRIED)
+  assert.equal(notTriedWords(row('Save', [tech('a.exe')])), null)
+  const rows = [row('Save', [tech('a.exe', { not_confirmed: true })]), row('Open', [tech('a.exe')])]
+  assert.deepEqual(knowledgeList(rows, '', true).map((r) => r.name), ['Save'])
+  assert.deepEqual(knowledgeList(rows, 'open', true), [])
 })
 
 test('giving a permission says what it lets the step do without asking', () => {
@@ -114,12 +125,14 @@ test('deleting a map says it can be undone, and who receives lessons now when it
 })
 
 test('an import says the steps are not confirmed here, an export says what stayed out and an undo says the map is back', () => {
-  assert.equal(importedWords({ name: 'Taxes 2', steps: 3 }), 'Imported Taxes 2 with 3 steps. They are not confirmed on this machine until they have worked here.')
-  assert.equal(importedWords({ name: 'Notes', steps: 1 }), 'Imported Notes with 1 step. It is not confirmed on this machine until it has worked here.')
-  assert.equal(exportedWords('Notes', 0), 'Exported Notes to a file.')
-  assert.equal(exportedWords('Notes', 1), 'Exported Notes to a file. 1 step of a private program was left out.')
-  assert.equal(exportedWords('Notes', 4), 'Exported Notes to a file. 4 steps of private programs were left out.')
+  assert.equal(importedWords({ name: 'Taxes 2', steps: 3 }), 'Imported Taxes 2 with 3 steps. Not tried on this computer yet: they are tried the first time a flow uses them.')
+  assert.equal(importedWords({ name: 'Notes', steps: 1 }), 'Imported Notes with 1 step. Not tried on this computer yet: it is tried the first time a flow uses it.')
+  assert.equal(exportedWords('Notes', 'notes.mutehand-map.json', 0), 'Exported Notes. Saved as notes.mutehand-map.json in your Downloads folder.')
+  assert.equal(exportedWords('Notes', 'notes.mutehand-map.json', 1), 'Exported Notes. Saved as notes.mutehand-map.json in your Downloads folder. 1 step of a private program was left out.')
+  assert.equal(exportedWords('Notes', 'n.json', 4), 'Exported Notes. Saved as n.json in your Downloads folder. 4 steps of private programs were left out.')
   assert.equal(restoredWords('Notes'), 'Notes is back, with its place and its switch.')
+  assert.equal(restoredWords('Notes', true), 'Notes is back, with its place and its switch. Lessons are saved in it again.')
+  assert.equal(copiedWords('Notes', { name: 'Notes copy', receiving: true }), 'Copied Notes. Lessons are now saved in Notes copy.')
 })
 
 test('a file over the limit is refused before it is read, with the reason', () => {

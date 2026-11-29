@@ -819,7 +819,12 @@ function EditorScreen({ ref, active, onOpen, onBack, onUnsaved, following, tried
 
         {nodes.length === 0 && (
           <div className="empty-canvas">
-            <p>Add your first node with “Add a node”.</p>
+            {/* in a narrow window the panel is far below the canvas: the words lead to it */}
+            <p>Add your first node with <button type="button" className="empty-add" onClick={() => {
+              const field = document.getElementById('find-step')
+              field?.scrollIntoView({ block: 'center' })
+              field?.focus({ preventScroll: true })
+            }}>“Add a node”</button>.</p>
           </div>
         )}
 

@@ -50,7 +50,8 @@ Recipes (one pattern taught once, reused on another app by teaching only the con
 - A map can be **copied**, **imported** from a file a friend exported, **exported** to a file (steps of programs you
   marked private are left out), moved up or down, switched on or off, and **deleted** (Undo brings it back for a while).
   An import is always a new map: nothing existing is merged or changed.
-- A step that came from the default map or an import shows **not confirmed on this machine** until it works here once.
+- A step that came from the default map or an import shows **not tried on this computer yet** (the glossary's "not confirmed on this machine") until it works here once; it is
+  tried even when the program's version differs from the one it was learned on.
 
 ## The persona harness
 

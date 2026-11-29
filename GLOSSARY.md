@@ -97,8 +97,15 @@ The one user map where what the tutor teaches is saved.
 _Avoid_: Active map, target
 
 **Not confirmed on this machine**:
-The mark on a step that came from the default map or an import until it has worked once on this machine.
-_Avoid_: Unverified, untrusted
+The mark on a step that came from the default map or an import until it has worked once on this machine. On screen it
+always reads "Not tried on this computer yet" (the list tag, the step detail, the "Not tried yet" filter). It is not
+"Has to be learned again after an update" (a step that worked here, and the program changed since) and not "Blocked".
+A step with this mark is tried, never held back for a program version that differs from the one it was learned on.
+_Avoid_: Unverified, untrusted, Not proven yet
+
+**Display name** (of a program):
+What a map calls a technology on screen ("Word" for winword.exe). It is data of the map, read before the name the
+program declares about itself.
 
 **Factory knowledge** and **User knowledge**:
 Older names for the default map and the user maps.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, encode } from './api.js'
 import { Icon } from './icons.jsx'
-import { deletedWords, exportedWords, fileTooLarge, importedWords, mapWords, movedWords, restoredWords } from './knowledge.js'
+import { copiedWords, deletedWords, exportedWords, fileTooLarge, importedWords, mapWords, movedWords, NOT_TRIED, restoredWords } from './knowledge.js'
 import { useLoad } from './useLoad.js'
 
 const MAX_NAME = 60
@@ -31,6 +31,9 @@ export default function Maps({ onChanged }) {
   const maps = answered ?? (Array.isArray(load.data) ? load.data : [])
   const base = maps.filter((m) => m.origin === 'default')
   const mine = maps.filter((m) => m.origin !== 'default')
+  // a lesson is refused when no map of the person's is both switched on and the one that receives
+  const nowhere = maps.length > 0 && !mine.some((m) => m.receiving && m.enabled)
+  const chosen = mine.find((m) => m.enabled) // the top map of theirs that is on: the way to choose one in one press
 
   useEffect(() => {
     window.addEventListener('focus', reload)
@@ -72,6 +75,7 @@ export default function Maps({ onChanged }) {
     } catch (e) {
       focusAfter.current = null
       setProblem(e.message)
+      onChanged('') // what was said before is not true of this: one notice at a time
       return false
     } finally {
       setBusy(false)
@@ -96,7 +100,7 @@ export default function Maps({ onChanged }) {
   }
   const copy = (map) => {
     const { path, options } = post(map.id, 'copy', {})
-    return change(path, options, `Copied ${map.name}. New lessons are saved in the copy.`, { steps: true })
+    return change(path, options, (made) => copiedWords(map.name, made), { steps: true })
   }
   // the file is made here from what the server says the map holds, and saved by the browser; the words say what stayed out
   async function download(map) {
@@ -107,7 +111,7 @@ export default function Maps({ onChanged }) {
     link.click()
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
-    return exportedWords(map.name, leftOut)
+    return exportedWords(map.name, filename, leftOut)
   }
   async function exportMap(map) {
     if (busy) return
@@ -117,6 +121,7 @@ export default function Maps({ onChanged }) {
       onChanged(await download(map))
     } catch (e) {
       setProblem(e.message)
+      onChanged('')
     } finally {
       setBusy(false)
     }
@@ -138,7 +143,7 @@ export default function Maps({ onChanged }) {
   async function restore(item) {
     restoredFocus.current = item.id
     const done = await change(`/api/maps/${encode(item.id)}/restore`, { method: 'POST' },
-      (list) => restoredWords(list.find((m) => m.id === item.id)?.name ?? item.name), { steps: true })
+      (list) => { const back = list.find((m) => m.id === item.id); return restoredWords(back?.name ?? item.name, back?.receiving) }, { steps: true })
     if (done) setDeleted((now) => now.filter((n) => n.id !== item.id))
     else restoredFocus.current = null
   }
@@ -147,9 +152,9 @@ export default function Maps({ onChanged }) {
     e.target.value = '' // so that the same file can be chosen again
     if (!file) return
     const tooBig = fileTooLarge(file.size)
-    if (tooBig) { setProblem(tooBig); return }
+    if (tooBig) { setProblem(tooBig); onChanged(''); return }
     let text
-    try { text = await file.text() } catch { setProblem('That file could not be read.'); return }
+    try { text = await file.text() } catch { setProblem('That file could not be read.'); onChanged(''); return }
     await change('/api/maps/import', { method: 'POST', body: { text } }, importedWords, { steps: true })
   }
   async function create(e) {
@@ -181,6 +186,18 @@ export default function Maps({ onChanged }) {
       <h2 id="maps-title">Maps</h2>
       <p className="muted">A map is a set of steps it has learned. Switch a map off to hide its steps without losing them.</p>
       {problem && <p className="error" role="alert" data-testid="error">{problem}</p>}
+      {nowhere && (
+        <div className="receiver-missing" role="status" data-testid="no-receiving-map">
+          <p><b>Lessons have nowhere to be saved: choose a map to receive them.</b></p>
+          <p className="muted">{chosen
+            ? `Press Receive lessons here on one of your maps below, or save them in ${chosen.name}.`
+            : 'You have no map that is switched on. Create one below, or switch one of yours on.'}</p>
+          <div className="map-controls">
+            {chosen && <button className="primary" data-testid="receive-in-top" onClick={() => receive(chosen)}>Receive lessons in {chosen.name}</button>}
+            <button data-testid="create-to-receive" onClick={() => document.getElementById('map-new-name')?.focus()}>Create a map</button>
+          </div>
+        </div>
+      )}
       {load.loadError && !maps.length && (
         <div className="error" role="alert" data-testid="load-error">
           <span>The maps could not be loaded. {load.loadError}</span><button onClick={reload}>Try again</button>
@@ -194,7 +211,7 @@ export default function Maps({ onChanged }) {
       <div className="map-import">
         <label htmlFor="map-import-file">Import a map from a file</label>
         <input id="map-import-file" data-testid="map-import-file" type="file" accept=".json,application/json" onChange={pick} />
-        <span className="muted">It is added as a new map and nothing you have changes. Its steps count as not confirmed on this machine until they have worked here.</span>
+        <span className="muted">It is added as a new map and nothing you have changes. Its steps read “{NOT_TRIED}” until they have worked here.</span>
       </div>
       <form className="map-new" onSubmit={create}>
         <label htmlFor="map-new-name">Start a new empty map</label>

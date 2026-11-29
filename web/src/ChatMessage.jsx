@@ -14,7 +14,7 @@ export default function ChatMessage({ message, intro = 'Copy this message and pa
       await navigator.clipboard.writeText(message)
       setOutcome({ message, copied: true, words: 'Copied. Paste it in the chat.' })
     } catch { // the browser refuses: the message is selected for the person, who copies it by hand
-      window.getSelection()?.selectAllChildren(text.current)
+      if (text.current?.isConnected) window.getSelection()?.selectAllChildren(text.current) // the message may have left the page meanwhile
       setOutcome({ message, words: 'Could not copy by itself. The message is selected: press Ctrl+C, then paste it in the chat.' })
     }
   }

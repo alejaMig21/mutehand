@@ -28,14 +28,24 @@ export function deletedWords({ name, receiving }, left) {
   const next = left.find((m) => m.receiving)
   return next ? `${base} Lessons are now saved in ${next.name}.` : `${base} No map receives lessons now: create one to teach again.`
 }
+// The one wording for a step that has not worked on this computer yet. (A step to learn again after an update, and a blocked
+// one, are other things and have their own words.)
+export const NOT_TRIED = 'Not tried on this computer yet'
 export const importedWords = ({ name, steps }) => `Imported ${name} with ${many(steps, 'step', 'steps')}. `
-  + `${steps === 1 ? 'It is' : 'They are'} not confirmed on this machine until ${steps === 1 ? 'it has' : 'they have'} worked here.`
-export const exportedWords = (name, leftOut) => `Exported ${name} to a file.`
+  + `${NOT_TRIED}: ${steps === 1 ? 'it is' : 'they are'} tried the first time a flow uses ${steps === 1 ? 'it' : 'them'}.`
+export const exportedWords = (name, filename, leftOut) => `Exported ${name}. Saved as ${filename} in your Downloads folder.`
   + (leftOut ? ` ${leftOut === 1 ? '1 step of a private program was' : `${leftOut} steps of private programs were`} left out.` : '')
-export const restoredWords = (name) => `${name} is back, with its place and its switch.`
+export const restoredWords = (name, receiving) => `${name} is back, with its place and its switch.${receiving ? ' Lessons are saved in it again.' : ''}`
+// `made` is the map the server made: the copy, which is the one that receives lessons now
+export const copiedWords = (name, made) => `Copied ${name}. Lessons are now saved in ${made.name}.`
 
 // The rows the one filter keeps: the node panel's rule, on the step's name, its tags and the programs it is learned for.
-export const knowledgeList = (rows, query) => rows.filter((row) => searchMatches(query, row.name, [...row.tags, ...row.technologies.map((t) => appLabel(t.app))]))
+// `notTried` keeps only the steps that have not worked on this computer yet (the chip next to the search field).
+export const knowledgeList = (rows, query, notTried = false) => rows.filter((row) => (!notTried || notTriedWords(row))
+  && searchMatches(query, row.name, [...row.tags, ...row.technologies.map((t) => appLabel(t.app))]))
+
+// The tag on a row with a technology that has not worked here yet, or null.
+export const notTriedWords = (row) => (row.technologies.some((t) => t.not_confirmed) ? NOT_TRIED : null)
 
 // The note on a step's row, or null when nothing there needs the person.
 export const noteWords = (row) => (row.problems ? { words: `${row.problems} ${row.problems === 1 ? 'needs' : 'need'} attention`, tone: 'warn' } : null)
@@ -44,10 +54,11 @@ export const noteWords = (row) => (row.problems ? { words: `${row.problems} ${ro
 const STATES = {
   trusted: { words: 'Trusted', tone: 'ok' },
   suspect: { words: 'Not proven yet', tone: 'info' },
-  to_revalidate: { words: 'Has to be learned again', tone: 'warn' },
+  to_revalidate: { words: 'Has to be learned again after an update', tone: 'warn' },
   rejected: { words: 'Blocked', tone: 'bad' },
 }
-export const stateWords = ({ state }) => STATES[state] ?? { words: state.replaceAll('_', ' '), tone: 'info' }
+export const stateWords = ({ state, not_confirmed: notConfirmed }) => (state === 'suspect' && notConfirmed ? { words: NOT_TRIED, tone: 'info' }
+  : STATES[state] ?? { words: state.replaceAll('_', ' '), tone: 'info' })
 
 // What a permission lets the apprentice do. "*" is every control of the technology.
 export function permissionWords({ control, action }, hidden) {
@@ -70,7 +81,9 @@ export function stopsWords({ stops }, hidden) {
   return parts.join(' ')
 }
 
-export const takeBackWords = (permission, hidden) => `${stopsWords(permission, hidden)} You can give it again on this step.`
+// `here`: the step itself needs the permission, so the button to give it again stands where the permission was
+export const takeBackWords = (permission, hidden, here = false) => `${stopsWords(permission, hidden)}${
+  here ? ' You can give it again here.' : permission.stops.steps.length ? ' You can give it again on the step that needs it.' : ''}`
 
 // What giving a permission lets a step do. `needs` is what the step itself needs: {control, action}.
 export const giveWords = (needs, hidden) => `It will ${permissionWords(needs, hidden)} without asking you each time.`

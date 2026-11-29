@@ -4,7 +4,7 @@ import { appLabel, chipFor } from './catalog.js'
 import ChatMessage from './ChatMessage.jsx'
 import { TeachFirst } from './FirstDay.jsx'
 import { Icon } from './icons.jsx'
-import { giveWords, knowledgeList, noteWords, permissionWords, stateWords, stopsWords, takeBackWords, teachMessage } from './knowledge.js'
+import { giveWords, NOT_TRIED, knowledgeList, noteWords, notTriedWords, permissionWords, stateWords, stopsWords, takeBackWords, teachMessage } from './knowledge.js'
 import Maps from './Maps.jsx'
 import Screen from './Screen.jsx'
 import { relearnMessage } from './stopped.js'
@@ -22,13 +22,14 @@ const SHOWN_PROGRAMS = 3 // a row names this many programs and counts the rest
 export default function Knowledge({ target, onTarget }) {
   const [typed, setTyped] = useState('')
   const [shown, setShown] = useState(PAGE)
+  const [notTried, setNotTried] = useState(false) // the chip: only the steps that have not worked on this computer yet
   const [open, setOpen] = useState(null)
   const [said, setSaid] = useState('')
   const back = useRef(null) // the row an opened step was opened from: the focus returns to it
   const load = useLoad('/api/knowledge', { keep: true })
   const { reload } = load
   const query = typed.trim()
-  const rows = knowledgeList(load.data, query)
+  const rows = knowledgeList(load.data, query, notTried)
 
   useEffect(() => { // a lesson in a chat, or a run, may have changed what is true
     window.addEventListener('focus', reload)
@@ -66,22 +67,27 @@ export default function Knowledge({ target, onTarget }) {
   return (
     <div className="home knowledge">
       <Screen title="Knowledge" help="What it has learned, step by step." load={load} said={said} isEmpty={rows.length === 0}
-        emptyId={query ? 'knowledge-none' : 'knowledge-empty'}
-        empty={query ? `No step matches “${query}”.` : <><p>It has not learned any step yet.</p><TeachFirst /></>}
+        emptyId={query || notTried ? 'knowledge-none' : 'knowledge-empty'}
+        empty={query ? `No step matches “${query}”.` : notTried ? 'Every step has worked on this computer.' : <><p>It has not learned any step yet.</p><TeachFirst /></>}
         above={(
           <>
             <Maps onChanged={mapsChanged} />
             <h2 className="steps-title">Steps</h2>
             <div className="apps-search" role="search">
               <label htmlFor="knowledge-search">Find a step</label>
-              <input id="knowledge-search" data-testid="knowledge-search" type="search" value={typed} maxLength={MAX_SEARCH}
-                placeholder="for example: Save, or Excel" onChange={(e) => filter(e.target.value)} />
+              <div>
+                <input id="knowledge-search" data-testid="knowledge-search" type="search" value={typed} maxLength={MAX_SEARCH}
+                  placeholder="for example: Save, or Excel" onChange={(e) => filter(e.target.value)} />
+                <button type="button" className="filter-chip" data-testid="filter-not-tried" aria-pressed={notTried}
+                  onClick={() => { setNotTried(!notTried); setShown(PAGE) }}>Not tried yet</button>
+              </div>
             </div>
           </>
         )}>
         <ul className="apps-grid">
           {rows.slice(0, shown).map((row) => {
             const note = noteWords(row)
+            const untried = notTriedWords(row)
             const programs = [...new Set(row.technologies.map((t) => appLabel(t.app)))].sort((a, b) => a.localeCompare(b))
             const maps = [...new Set(row.technologies.map((t) => t.map).filter(Boolean))]
             return (
@@ -96,7 +102,12 @@ export default function Knowledge({ target, onTarget }) {
                       {row.tags.length > 0 && <span className="muted">Tags: {row.tags.join(', ')}</span>}
                       {maps.length > 0 && <span className="muted">From {maps.join(', ')}</span>}
                     </span>
-                    {note && <span className={`app-note tone-${note.tone}`}>{note.words}</span>}
+                    {(note || untried) && (
+                      <span className="app-notes">
+                        {note && <span className={`app-note tone-${note.tone}`}>{note.words}</span>}
+                        {untried && <span className="app-note tone-info" data-testid={`row-not-tried-${row.name}`}>{untried}</span>}
+                      </span>
+                    )}
                     <Icon name="chevron" size={20} />
                   </button>
                 </li>
@@ -157,6 +168,12 @@ function Technology({ tech, name, onChanged }) {
   const state = stateWords(tech)
   const id = `tech-${tech.app}`
   const [allowed, setAllowed] = useState('') // what was said when it was allowed again: it stays where it was pressed
+  // a permission just taken back stays where it was, with the way to give it again: {permission, at}
+  const [back, setBack] = useState(null)
+  const sameOne = (a, b) => a.control === b.control && a.action === b.action
+  const items = tech.permissions.map((permission) => ({ permission }))
+  if (back && !tech.permissions.some((p) => sameOne(p, back.permission))) items.splice(Math.min(back.at, items.length), 0, { permission: back.permission, taken: true })
+  const given = (words) => { setBack(null); onChanged(words) }
 
   return (
     <section className="tech" data-testid={id} aria-labelledby={`${id}-title`}>
@@ -171,7 +188,9 @@ function Technology({ tech, name, onChanged }) {
         </div>
       </header>
       {tech.not_confirmed && (
-        <p className="muted" data-testid={`not-confirmed-${tech.app}`}>Not confirmed on this machine: it has not worked here yet.</p>
+        <p className="muted" data-testid={`not-confirmed-${tech.app}`}>
+          {tech.state === 'suspect' ? 'Learned somewhere else: a flow tries it the first time it uses it.' : `${NOT_TRIED}.`}
+        </p>
       )}
       {allowed
         ? <p className="app-problem app-allowed" role="status" data-testid={`allowed-${tech.app}`}><Icon name="checkcircle" size={24} /> {allowed}</p>
@@ -179,12 +198,15 @@ function Technology({ tech, name, onChanged }) {
       {tech.state === 'to_revalidate' && <Relearn tech={tech} label={label} />}
       <div className="app-permissions">
         <h4>Allowed without asking</h4>
-        {tech.needs_permission && !tech.permitted && <Give tech={tech} name={name} onChanged={onChanged} />}
-        {tech.permissions.length > 0 ? (
+        {tech.needs_permission && !tech.permitted && !(back && back.permission.for_step) && <Give tech={tech} name={name} onChanged={onChanged} />}
+        {items.length > 0 ? (
           <ul>
-            {tech.permissions.map((permission) => (
-              <Permission key={`${permission.control}/${permission.action}`} permission={permission} hidden={tech.private} app={tech.app} onChanged={onChanged} />
-            ))}
+            {items.map(({ permission, taken }, at) => taken
+              ? <TakenBack key={`${permission.control}/${permission.action}`} permission={permission} tech={tech} name={name} onGiven={given} />
+              : (
+                <Permission key={`${permission.control}/${permission.action}`} permission={permission} hidden={tech.private} app={tech.app}
+                  here={tech.needs_permission && permission.for_step} onTakenBack={() => setBack({ permission, at })} onChanged={onChanged} />
+              ))}
           </ul>
         ) : <p className="muted" data-testid={`no-permissions-${tech.app}`}>You have not given it any permission.</p>}
       </div>
@@ -288,7 +310,20 @@ function Give({ tech, name, onChanged }) {
   )
 }
 
-function Permission({ permission, hidden: secret, app, onChanged }) {
+// A permission that was just taken back, where it was: the way to give it again is here when the step needs it.
+function TakenBack({ permission, tech, name, onGiven }) {
+  const phrase = permissionWords(permission, tech.private)
+  const needed = tech.needs_permission && !tech.permitted && permission.for_step
+  return (
+    <li data-testid={`taken-back-${tech.app}-${permission.control}-${permission.action}`}>
+      <span>Taken back: {phrase}.</span>
+      {needed ? <Give tech={tech} name={name} onChanged={onGiven} />
+        : <p className="muted">{permission.stops.steps.length ? 'You can give it again on the step that needs it.' : 'No step needs it now, so nothing stops.'}</p>}
+    </li>
+  )
+}
+
+function Permission({ permission, hidden: secret, app, here, onTakenBack, onChanged }) {
   const ask = useAsk()
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
@@ -302,6 +337,7 @@ function Permission({ permission, hidden: secret, app, onChanged }) {
     try {
       const { app: owner, control, action } = permission
       await api('/api/consents', { method: 'DELETE', body: { app: owner, control, action } })
+      onTakenBack()
       onChanged(`Permission taken back: ${phrase}. ${stopsWords(permission, secret)}`)
     } catch (e) {
       setProblem(e.message)
@@ -317,7 +353,7 @@ function Permission({ permission, hidden: secret, app, onChanged }) {
       {problem && <p className="stopped-problem" role="alert">{problem}</p>}
       {ask.asking && (
         <div className="take-back-ask" data-testid="take-back-ask" role="group" aria-label={`Take back: ${phrase}`}>
-          <p>{takeBackWords(permission, secret)}</p>
+          <p>{takeBackWords(permission, secret, here)}</p>
           <button className="primary" data-testid="take-back-yes" aria-disabled={busy || undefined} onClick={takeBack}>Take it back</button>
           <button data-testid="take-back-no" ref={ask.keep} onClick={() => ask.setAsking(false)}>Keep it</button>
         </div>
