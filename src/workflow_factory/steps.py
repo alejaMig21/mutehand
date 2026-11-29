@@ -8,6 +8,7 @@ import re
 import sqlite3
 import unicodedata
 from collections import Counter
+from collections.abc import Callable
 from contextlib import closing
 from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
@@ -21,6 +22,7 @@ from workflow_factory.maps import (
     DEFAULT,
     IMPORTED,
     borrowed_steps,
+    display_names,
     layers,
     list_maps,
     read_only,
@@ -65,6 +67,7 @@ CREATE TABLE IF NOT EXISTS step_state (
     rejected INTEGER NOT NULL DEFAULT 0,  -- sticky: set at replay time, cleared only by restore_step
     restored INTEGER NOT NULL DEFAULT 0,  -- a human restored it: shipped counters no longer reject
     why TEXT,  -- JSON: what rejected it, so the person can decide; NULL = not rejected or not recorded
+    worked_on TEXT,  -- the program version the last success here happened on: what a step learned elsewhere is held to later
     PRIMARY KEY (app, name)
 )
 """
@@ -311,6 +314,7 @@ def _prepare(db: sqlite3.Connection, *schemas: str) -> None:
         db.execute(schema)
     if STATE_SCHEMA in schemas:
         add_text_column(db, "step_state", "why")
+        add_text_column(db, "step_state", "worked_on")
 
 
 def save_step(user_db: Path, step: Step) -> None:
@@ -407,7 +411,8 @@ def app_names(user_db: Path) -> dict[str, str]:
         db.execute(NAMES_SCHEMA)
         names = dict(db.execute("SELECT app, name FROM app_names"))
     shared = Counter(name.casefold() for name in names.values())
-    return {app: f"{name} ({app.capitalize()})" if shared[name.casefold()] > 1 else name for app, name in names.items()}
+    declared = {app: f"{name} ({app.capitalize()})" if shared[name.casefold()] > 1 else name for app, name in names.items()}
+    return {**declared, **display_names(user_db)}  # what a map calls a program comes before what the program calls itself
 
 
 def add_tags(user_db: Path, name: str, tags: list[str]) -> list[str]:
@@ -476,8 +481,9 @@ def _derive_status(step: Step, local_successes: int, local_failures: int) -> Sta
     return Status.SUSPECT
 
 
-def record_outcome(user_db: Path, step: Step, success: bool, got: str = "", at: str = "") -> Status:
-    """Count one replay result and return the step's status afterwards. `got` is the effect that was measured."""
+def record_outcome(user_db: Path, step: Step, success: bool, got: str = "", at: str = "", version: str = "") -> Status:
+    """Count one replay result and return the step's status afterwards. `got` is the effect that was measured, `version` the
+    program version it happened on (a success there is what a step learned elsewhere is later held to)."""
     with closing(sqlite3.connect(user_db)) as db, db:
         _prepare(db, STATE_SCHEMA)
         db.execute("INSERT OR IGNORE INTO step_state (app, name) VALUES (?, ?)",
@@ -485,6 +491,8 @@ def record_outcome(user_db: Path, step: Step, success: bool, got: str = "", at: 
         column = "local_successes" if success else "local_failures"
         db.execute(f"UPDATE step_state SET {column} = {column} + 1 WHERE app = ? AND name = ?",
                    (step.app, step.name))
+        if success and version:
+            db.execute("UPDATE step_state SET worked_on = ? WHERE app = ? AND name = ?", (version, step.app, step.name))
         successes, failures, _, _ = _state(db, step)
         derived = _derive_status(step, successes, failures)
         if derived == Status.REJECTED:
@@ -494,14 +502,32 @@ def record_outcome(user_db: Path, step: Step, success: bool, got: str = "", at: 
         return derived
 
 
-def _status_of(step: Step, state: tuple, app_version: str) -> Status:
+def _stale(step: Step, successes: int, app_version: str, elsewhere: bool, worked_on: str | None) -> bool:
+    """Does the program's version ask for the step to be learned again? Content learned elsewhere (the default map, an import)
+    has not been checked on this machine until it works here, so a version that differs from the lesson's is expected and
+    does not block it: it is tried. Once it has worked here, the version it worked on is the one an update is measured from."""
+    if elsewhere and successes == 0:
+        return False
+    if elsewhere and worked_on:
+        return worked_on != app_version
+    return step.status == Status.TO_REVALIDATE or step.version != app_version
+
+
+def _status_of(step: Step, state: tuple, app_version: str, elsewhere: bool = False, worked_on: str | None = None) -> Status:
     successes, failures, rejected, restored = state
     derived = _derive_status(step, successes, failures)
     if rejected or (not restored and Status.REJECTED in (step.status, derived)):
         return Status.REJECTED
-    if step.status == Status.TO_REVALIDATE or step.version != app_version:
+    if _stale(step, successes, app_version, elsewhere, worked_on):
         return Status.TO_REVALIDATE
     return Status.SUSPECT if derived == Status.REJECTED else derived  # restored by a human
+
+
+def _learned_elsewhere(user_db: Path, db: sqlite3.Connection) -> Callable[[Step], bool]:
+    """Whether a step's content came from the default map or an import, even inside a copy of the person's."""
+    borrowed = {m.id for m in list_maps(user_db) if m.origin in (DEFAULT, IMPORTED)}
+    copied = borrowed_steps(db)
+    return lambda step: step.map_id in borrowed or (step.map_id, step.app, step.name) in copied
 
 
 def current_status(user_db: Path, step: Step, app_version: str) -> Status:
@@ -509,7 +535,9 @@ def current_status(user_db: Path, step: Step, app_version: str) -> Status:
     with closing(sqlite3.connect(user_db)) as db, db:
         _prepare(db, STATE_SCHEMA)
         state = _state(db, step)
-    return _status_of(step, state, app_version)
+        worked_on = db.execute("SELECT worked_on FROM step_state WHERE app = ? AND name = ?", (step.app, step.name)).fetchone()
+        elsewhere = _learned_elsewhere(user_db, db)(step)
+    return _status_of(step, state, app_version, elsewhere, worked_on[0] if worked_on else None)
 
 
 def restore_step(user_db: Path, app: str, name: str) -> None:
@@ -549,23 +577,22 @@ def step_reports(user_db: Path, steps: list[Step]) -> list[dict]:
         _prepare(db, STATE_SCHEMA)
         db.execute(SEEN_SCHEMA)
         states = {(app, name): rest for app, name, *rest in db.execute(
-            "SELECT app, name, local_successes, local_failures, rejected, restored, why FROM step_state")}
+            "SELECT app, name, local_successes, local_failures, rejected, restored, why, worked_on FROM step_state")}
         seen = dict(db.execute("SELECT app, version FROM app_seen"))
-        copied = borrowed_steps(db)
-    borrowed = {m.id for m in list_maps(user_db) if m.origin in (DEFAULT, IMPORTED)}
+        elsewhere = _learned_elsewhere(user_db, db)
     reports = []
     for step in steps:
-        *state, why = states.get((step.app, step.name), (0, 0, False, False, None))
+        *state, why, worked_on = states.get((step.app, step.name), (0, 0, False, False, None, None))
         successes = step.factory_successes + state[0]
         failures = step.factory_failures + state[1]
-        status = _status_of(step, tuple(state), seen.get(step.app, step.version))
+        status = _status_of(step, tuple(state), seen.get(step.app, step.version), elsewhere(step), worked_on)
         reports.append({
             "state": str(status),
             "successes": successes, "failures": failures,
             "confidence": round(confidence(successes, failures), 2),
             "why": json.loads(why) if status == Status.REJECTED and why else None,
             # derived, not stored: learned elsewhere (default or imported map) and not yet worked on this machine
-            "not_confirmed": (step.map_id in borrowed or (step.map_id, step.app, step.name) in copied) and state[0] == 0,
+            "not_confirmed": elsewhere(step) and state[0] == 0,
         })
     return reports
 

@@ -144,7 +144,7 @@ def test_listing_many_steps_does_not_open_the_database_once_per_step(tmp_path, m
         for path in ("/api/steps", "/api/knowledge"):
             opened.clear()
             status, listed, _ = call(server, path)
-            counts.append((status, len(listed), len(opened) < 12))
+            counts.append((status, len(listed), len(opened) < 20))  # a few per map, never one per step
     finally:
         server.stop()
 

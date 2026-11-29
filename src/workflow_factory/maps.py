@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from workflow_factory.desktop import plain_app
+
 REGISTRY = """
 CREATE TABLE IF NOT EXISTS maps (
     id TEXT PRIMARY KEY,
@@ -222,6 +224,37 @@ def set_receiving(user_db: Path, map_id: str) -> None:
         raise ValueError("the default map cannot receive lessons: it stays as it shipped")
     with closing(sqlite3.connect(user_db)) as db, db:
         db.execute("UPDATE maps SET receiving = (id = ?)", (map_id,))
+
+
+# What a map calls a program on screen ("Word" for winword.exe): data of the map, keyed by the plain app name. Optional.
+DISPLAY = "CREATE TABLE IF NOT EXISTS app_display (app TEXT PRIMARY KEY, name TEXT NOT NULL)"
+
+
+def set_display_name(path: Path, app: str, name: str) -> None:
+    """Give a technology a plain name in a map file (a script or a test: the default map is read-only for the app itself)."""
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(DISPLAY)
+        db.execute("INSERT OR REPLACE INTO app_display VALUES (?, ?)", (plain_app(app), name))
+
+
+def file_display_names(path: Path) -> dict[str, str]:
+    """The display names one map file holds (none when it has no such table)."""
+    db = read_only(path)
+    if db is None:
+        return {}
+    with closing(db):
+        try:
+            return dict(db.execute("SELECT app, name FROM app_display").fetchall())
+        except sqlite3.OperationalError:
+            return {}
+
+
+def display_names(user_db: Path) -> dict[str, str]:
+    """Plain app name -> display name over the enabled maps; the higher layer wins."""
+    found: dict[str, str] = {}
+    for m in reversed(layers(user_db)):
+        found.update(file_display_names(m.path))
+    return found
 
 
 def writable_files(user_db: Path) -> list[Path]:

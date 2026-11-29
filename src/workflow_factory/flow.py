@@ -602,7 +602,7 @@ class _Run:
         self.effects[node.id] = effect
         if step.effect:  # nothing taught to compare against means nothing to count
             self.statuses[node.id] = record_outcome(
-                self.user_db, step, effect == step.effect, got=str(effect), at=desktop.now())
+                self.user_db, step, effect == step.effect, got=str(effect), at=desktop.now(), version=site.key.version)
         _store_effect(self.user_db, node.id, effect, desktop.now())
         return None, effect, step
 

@@ -1,8 +1,9 @@
 {
-  "fingerprint": "2c7e81eb88c9341cf3fbd3d948bbeec8e348c0702d787fcac1e9fe3b46eed05a",
+  "fingerprint": "82db81da145ff040335a4c84baa9e5bd77952d0e395ee4010b1f7ddab6bcfd9b",
   "text_fields": [
     "automation_id",
     "control_name",
+    "display_name",
     "effect"
   ]
 }

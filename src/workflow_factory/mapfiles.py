@@ -20,9 +20,11 @@ from workflow_factory.maps import (
     _new_map_file,
     _register,
     ensure,
+    file_display_names,
     maps_folder,
     named_map,
     read_only,
+    set_display_name,
     unused_name,
 )
 from workflow_factory.steps import COLUMNS, Origin, Status, Step, _row_to_step, _select, step_from_dict, step_to_dict, write_step
@@ -82,15 +84,17 @@ def export_map(user_db, map_id: str) -> tuple[dict, int]:
     names = {s.name for s in shown}
     portable = [replace(s, origin=Origin.LOCAL, status=Status.SUSPECT, factory_successes=0, factory_failures=0) for s in shown]
     tags = {name: tags for name, tags in _map_tags(found).items() if name in names}
-    return ({"kind": KIND, "version": FORMAT_VERSION, "name": found.name, "steps": [step_to_dict(s) for s in portable], "tags": tags},
-            len(steps) - len(shown))
+    used = {plain_app(s.app) for s in shown}
+    display = {app: name for app, name in file_display_names(found.path).items() if app in used}
+    return ({"kind": KIND, "version": FORMAT_VERSION, "name": found.name, "steps": [step_to_dict(s) for s in portable], "tags": tags,
+             **({"display_names": display} if display else {})}, len(steps) - len(shown))
 
 
 def _refuse_constant(text: str):
     raise ValueError(text)
 
 
-def _parse(text: str) -> tuple[str, list[Step], dict[str, set[str]]]:
+def _parse(text: str) -> tuple[str, list[Step], dict[str, set[str]], dict[str, str]]:
     """Everything is checked before anything is written. MapFileError says why a file is refused."""
     if len(text.encode("utf-8", "surrogatepass")) > MAX_MAP_BYTES:
         raise too_large()
@@ -124,15 +128,19 @@ def _parse(text: str) -> tuple[str, list[Step], dict[str, set[str]]]:
                 raise ValueError("tags have the wrong shape")
             if name in names:
                 kept[name] = {label.strip().casefold() for label in labels} - {""}
+        shown = data.get("display_names", {})
+        if not isinstance(shown, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in shown.items()):
+            raise ValueError("display names have the wrong shape")
+        display = {plain_app(app): " ".join(name.split())[:60] for app, name in shown.items() if app and name.strip()}
     except Exception:  # noqa: BLE001 - whatever is wrong inside a file from elsewhere is a damaged file, never a crash
         raise MapFileError(DAMAGED) from None
-    return data["name"], steps, kept
+    return data["name"], steps, kept, display
 
 
 def import_map(user_db, text: str) -> Map:
     """Make a new imported map from the text of a file, on top of the stack. Nothing existing is touched or merged, and a
     refused file creates nothing."""
-    name, steps, tags = _parse(text)
+    name, steps, tags, display = _parse(text)
     ensure(user_db)
     new = uuid.uuid4().hex
     path = maps_folder(user_db) / f"{new}.db"
@@ -140,6 +148,8 @@ def import_map(user_db, text: str) -> Map:
         _new_map_file(path)
         for step in steps:
             write_step(path, step)
+        for app, shown in display.items():
+            set_display_name(path, app, shown)
         with closing(sqlite3.connect(path)) as db, db:
             db.executemany("INSERT OR IGNORE INTO step_tags VALUES (?, ?)", [(n, t) for n, labels in tags.items() for t in labels])
         return _register(user_db, new, unused_name(user_db, name, "Imported map"), IMPORTED, path.name)

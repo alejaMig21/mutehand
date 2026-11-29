@@ -20,7 +20,7 @@ from contextlib import closing
 from pathlib import Path
 
 from workflow_factory.desktop import plain_app
-from workflow_factory.maps import default_map_path, read_only
+from workflow_factory.maps import default_map_path, file_display_names, read_only
 from workflow_factory.steps import _load_endpoint, _load_template, _select
 
 # the stored fields that hold free text; a control name is text a program showed, so it counts too
@@ -93,8 +93,10 @@ def map_report(path: Path, private: frozenset[str] = frozenset(), name: str = ""
                    for kind, w, h in step_images]
         texts += [{"step": row["name"], "technology": technology, "field": field, "value": value}
                   for field, value in step_texts]
+    display = file_display_names(path)
     return {
         "map": name,
+        "display_names": display,  # what a screen calls each program: free text of the map, so it is approved like the rest
         "technologies": [{**e, **({"versions": sorted(e["versions"])} if "versions" in e else {})}
                          for e in technologies.values()],
         "steps": [{"name": n, "tags": sorted(tags.get(n, ())), "technologies": sorted(t)} for n, t in sorted(names.items())],
@@ -102,7 +104,7 @@ def map_report(path: Path, private: frozenset[str] = frozenset(), name: str = ""
         "images": images,
         "texts": texts,
         "private": counted,
-        "text_fields": sorted(text_fields),
+        "text_fields": sorted(text_fields | ({"display_name"} if display else set())),
         "secret_refs": sum(1 for row in rows if row["secret_ref"]),
     }
 
@@ -131,7 +133,8 @@ def fingerprint(path: Path) -> str:
             steps = [{k: v.hex() if isinstance(v, bytes) else v for k, v in dict(r).items()} for r in _select(db, "SELECT * FROM steps")]
             tags = [list(r) for r in _select(db, "SELECT name, tag FROM step_tags")]
     steps.sort(key=lambda row: (row["app"], row["name"]))
-    canonical = json.dumps({"steps": steps, "tags": sorted(tags)}, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    content = {"steps": steps, "tags": sorted(tags), "display_names": file_display_names(path)}
+    canonical = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
