@@ -297,3 +297,36 @@ def test_a_built_wheel_carries_the_default_map_and_its_approval_passes_the_check
     run = subprocess.run([sys.executable, "-I", "-c", script, str(unpacked), str(work)], capture_output=True, text=True,
                          timeout=120, env=env)
     assert run.returncode == 0, run.stderr
+
+
+def test_a_table_the_report_cannot_print_makes_the_check_fail_even_after_approval(tmp_path, monkeypatch):
+    path = shipped(tmp_path, monkeypatch, step("save", "Save", app="excel.exe"))
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE notes (text TEXT)")
+        db.execute("INSERT INTO notes VALUES ('hidden')")
+    approve(text_fields=("control_name",))  # the fingerprint now covers the table, but nobody can read it in the report
+
+    assert any("notes" in problem and "does not print" in problem for problem in check_default_map())
+
+
+def test_the_fingerprint_covers_every_table_and_row_of_the_file(tmp_path):
+    path = tmp_path / "m.db"
+    write_step(path, step("save", "Save", app="excel.exe"))
+    first = fingerprint(path)
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE extra (a TEXT)")
+    second = fingerprint(path)
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO extra VALUES ('x')")
+
+    assert len({first, second, fingerprint(path)}) == 3
+
+
+def test_the_same_rows_in_another_order_keep_the_fingerprint(tmp_path):
+    first, second = tmp_path / "a.db", tmp_path / "b.db"
+    for path, order in ((first, ("x", "y")), (second, ("y", "x"))):
+        with sqlite3.connect(path) as db:
+            db.execute("CREATE TABLE extra (a TEXT)")
+            db.executemany("INSERT INTO extra VALUES (?)", [(v,) for v in order])
+
+    assert fingerprint(first) == fingerprint(second)

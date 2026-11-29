@@ -121,19 +121,36 @@ def describe(user_db: Path, which: str) -> dict:
     return map_report(found.path, private_apps(user_db), found.name)
 
 
-def fingerprint(path: Path) -> str:
-    """A stable hash of everything a map stores about its steps: every column of every step row, image bytes included, and
-    every tag, in canonical order. The same content gives the same text whatever the row order, the row ids, the file layout
-    or the map's name. The printed report is for reading; this is what the approval binds to."""
+# the tables of a map file the report knows how to print; any other table is content nobody can read in the report
+PRINTED_TABLES = ("steps", "step_tags", "app_display")
+
+
+def _user_tables(db: sqlite3.Connection) -> list[tuple[str, str]]:
+    """[(name, schema text)] of every table the file holds, sorted; SQLite's own bookkeeping tables are not content."""
+    return sorted(db.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'"))
+
+
+def unprinted_tables(path: Path) -> list[str]:
+    """The tables of the map file that `map_report` does not print."""
     db = read_only(path)
-    steps, tags = [], []
+    if db is None:
+        return []
+    with closing(db):
+        return [name for name, _ in _user_tables(db) if name not in PRINTED_TABLES]
+
+
+def fingerprint(path: Path) -> str:
+    """A stable hash of everything a map file stores: the name and schema of every table and every row of it, image bytes
+    included, rows in canonical order. The same content gives the same text whatever the row order, the row ids, the file
+    layout or the map's name. The printed report is for reading; this is what the approval binds to."""
+    db = read_only(path)
+    content = {}
     if db is not None:
         with closing(db):
-            db.row_factory = sqlite3.Row
-            steps = [{k: v.hex() if isinstance(v, bytes) else v for k, v in dict(r).items()} for r in _select(db, "SELECT * FROM steps")]
-            tags = [list(r) for r in _select(db, "SELECT name, tag FROM step_tags")]
-    steps.sort(key=lambda row: (row["app"], row["name"]))
-    content = {"steps": steps, "tags": sorted(tags), "display_names": file_display_names(path)}
+            for name, schema in _user_tables(db):
+                rows = [json.dumps([v.hex() if isinstance(v, bytes) else v for v in row], separators=(",", ":"), ensure_ascii=True)
+                        for row in db.execute(f'SELECT * FROM "{name}"')]
+                content[name] = {"schema": schema, "rows": sorted(rows)}
     canonical = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(canonical.encode()).hexdigest()
 
@@ -171,6 +188,8 @@ def check_default_map(map_path: Path | None = None) -> list[str]:
         approval = json.loads(approval_path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return [*problems, f"there is no readable approval file ({approval_path(path).name}): approve the report first"]
+    if hidden := unprinted_tables(path):
+        problems.append(f"the map holds tables the report does not print: {', '.join(hidden)}: nothing may ship hidden")
     unapproved = sorted(set(report["text_fields"]) - set(approval.get("text_fields", [])))
     if unapproved:
         problems.append(f"the map holds text fields nobody approved: {', '.join(unapproved)}")
