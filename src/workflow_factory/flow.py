@@ -361,9 +361,15 @@ def _gate(step, user_db, key, desktop):
 
 
 def effect_of(before, after) -> Effect:
-    if after - before:
+    added, removed = after - before, before - after
+    for role in {c.role for c in added} & {c.role for c in removed}:  # one control out and one in with the same role: a new label
+        gone, came = [c for c in removed if c.role == role], [c for c in added if c.role == role]
+        for pair in zip(gone, came, strict=False):
+            removed.discard(pair[0])
+            added.discard(pair[1])
+    if added:
         return Effect.REVEALED
-    if before - after:
+    if removed:
         return Effect.CLOSED_DIALOG
     return Effect.NO_CHANGE
 
