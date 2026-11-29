@@ -18,7 +18,7 @@ from pathlib import Path
 
 from workflow_factory.consent import Consent, effective_sensitivity, grant_consent, is_permitted, scope_of
 from workflow_factory.desktop import Desktop, plain_app
-from workflow_factory.flow import TEXT_ACTIONS, effect_of, select
+from workflow_factory.flow import TEXT_ACTIONS, effect_of, moves_mouse, select
 from workflow_factory.maps import NoReceivingMap, list_maps, receiving_map
 from workflow_factory.queue import answer_doubt, list_doubts
 from workflow_factory.steps import (
@@ -299,7 +299,7 @@ def teach_step(
             return {"status": "destination_not_found"}
         if not target.readable or target.secure:
             return {"status": "unreadable"}
-    if action == "click" and point and desktop.foreground_app().lower() != key.process:
+    if moves_mouse(action, point if action == "click" else None) and desktop.foreground_app().lower() != key.process:
         return {"status": "wrong_window"}  # a physical click lands on whatever window covers the spot
     before = set(desktop.snapshot())
     if action == "drag":

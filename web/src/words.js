@@ -50,7 +50,10 @@ export function timeWords(at, locale) {
 // A run that waits for the person to stop using the mouse and keyboard says so, wherever it is shown.
 export const PAUSED_WORDS = 'Paused: you moved the mouse. It resumes when you stop using the PC.'
 
-export const reasonWords = (code) => REASONS[code] ?? `Stopped: ${spaced(code)}.`
+const OFF_MAP = 'step_in_off_map:' // a step only a switched-off map holds, then the map's name
+export const reasonWords = (code) => code?.startsWith(OFF_MAP)
+  ? `This step is in the map “${code.slice(OFF_MAP.length)}”, which is switched off. Switch it on in Knowledge.`
+  : REASONS[code] ?? `Stopped: ${spaced(code)}.`
 export const runWords = (status) => RUNS[status] ?? spaced(status)
 export const effectWords = (effect) => EFFECTS[effect] ?? spaced(effect)
 
@@ -108,7 +111,13 @@ export function blockedWords(blocked, app) {
   const { why, steps } = blocked
   const names = steps.map((step) => `“${step}”`).join(', ')
   const one = steps.length === 1
-  if (why === 'not_learned') return `${names} ${one ? 'is' : 'are'} not learned ${app ? `for ${app} ` : ''}yet.`
+  if (why === 'not_learned') {
+    const off = Object.entries(blocked.switched_off ?? {}) // a step that only a switched-off map holds names that map
+    const words = off.map(([step, map]) => `“${step}” is in the map “${map}”, which is switched off. Switch it on in Knowledge.`)
+    const rest = steps.filter((step) => !(step in (blocked.switched_off ?? {}))).map((step) => `“${step}”`)
+    if (rest.length) words.push(`${rest.join(', ')} ${rest.length === 1 ? 'is' : 'are'} not learned ${app ? `for ${app} ` : ''}yet.`)
+    return words.join(' ')
+  }
   if (why === 'rejected') return `${names} ${one ? 'is' : 'are'} blocked. To run this flow, press “Allow again”: on Home, in “Needs your attention”, or in Knowledge.`
   if (why === 'to_revalidate') return `${app} was updated: ${names} ${one ? 'has' : 'have'} to be learned again.`
   return BLOCKED[why] ?? `It cannot run: ${spaced(why)}.`

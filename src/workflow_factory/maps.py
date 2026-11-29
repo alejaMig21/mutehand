@@ -183,6 +183,14 @@ def holders(user_db: Path, app: str, name: str, enabled_only: bool = True) -> li
     return found
 
 
+OFF_MAP_CODE = "step_in_off_map"  # the stop code, followed by ":" and the map's name, of a step only a switched-off map holds
+
+
+def switched_off_holder(user_db: Path, app: str, name: str) -> Map | None:
+    """The map to switch on for a step no enabled map holds, or None when no map at all holds it."""
+    return next(iter(holders(user_db, app, name, enabled_only=False)), None)
+
+
 def create_map(user_db: Path, name: str, origin: str = MINE) -> Map:
     """A new empty map above all others. It receives lessons when it is the person's own and none does yet."""
     ensure(user_db)

@@ -62,7 +62,6 @@ from workflow_factory.maps import (
     copy_map,
     create_named_map,
     delete_map,
-    holders,
     list_maps,
     move_map,
     named_map,
@@ -71,6 +70,7 @@ from workflow_factory.maps import (
     set_enabled,
     set_receiving,
     step_count,
+    switched_off_holder,
 )
 from workflow_factory.nodedata import present, single_node_flow, snapshot
 from workflow_factory.paths import default_user_db
@@ -186,9 +186,9 @@ class ApiServer:
         if untaught:  # a recipe's hole nobody filled is just a step that was never taught
             off, never = [], []  # a step that only a switched-off map holds is named with that map
             for _, step, tech in untaught:
-                where = holders(self.user_db, tech, step, enabled_only=False) if tech else []
+                where = switched_off_holder(self.user_db, tech, step) if tech else None
                 if where:
-                    off.append(f"'{step}' for {plain_app(tech)} is in the map '{where[0].name}', which is switched off")
+                    off.append(f"'{step}' for {plain_app(tech)} is in the map '{where.name}', which is switched off")
                 else:
                     never.append(f"'{step}' for {plain_app(tech)}" if tech else f"'{step}' (it names no program)")
             reasons = [*off]

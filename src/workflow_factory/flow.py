@@ -31,6 +31,7 @@ from workflow_factory.data import RUN, MissingData, check_binding, expressions, 
 from workflow_factory.dataops import DataError, apply, check_op
 from workflow_factory.desktop import AppKey, Desktop, DesktopError
 from workflow_factory.ladder import locate
+from workflow_factory.maps import OFF_MAP_CODE, switched_off_holder
 from workflow_factory.queue import (
     Reason,
     acquire_run_lock,
@@ -414,11 +415,19 @@ def _input_problem(node: Node, step, state) -> str | None:
     return None
 
 
+def moves_mouse(action: str, point) -> bool:
+    """Does this action move the physical mouse? A drag always does; any other action that acts at a point does, except the
+    ones that never click."""
+    return action == "drag" or (point is not None and action not in (*KEY_ACTIONS, "read_value", "set_value"))
+
+
 def select(desktop, app: str, control, point=None, before_key=lambda: None) -> str | None:
     """Click, then Escape: the control stays selected and any editor the click opened is closed.
 
     "wrong_window" when the app is no longer in front after the click: no key is pressed."""
     if point:
+        if desktop.foreground_app().lower() != app:  # a physical click lands on whatever window covers the spot
+            return "wrong_window"
         desktop.click_at(control, *point)
     else:
         desktop.click(control)
@@ -562,9 +571,9 @@ class _Run:
             return reason, None, step
         if physical and self._user_active(site):
             return _USER_ACTIVE
-        physical_click = step.action == "click" and targets[0].point is not None
-        if (step.action in KEY_ACTIONS or physical_click) and desktop.foreground_app().lower() != site.key.process:
-            return "wrong_window", None, step  # keys and a physical click must never land in another app
+        sends_input = step.action in KEY_ACTIONS or moves_mouse(step.action, targets[0].point)
+        if sends_input and desktop.foreground_app().lower() != site.key.process:
+            return "wrong_window", None, step  # keys and a physical click or drag must never land in another app
         if EMERGENCY_STOP.is_set():
             raise _EmergencyStop
         target = targets[0]
@@ -941,13 +950,15 @@ def _refuse(flow: Flow, refused: list[tuple[str, str, str]], user_db: Path) -> R
     """Nothing runs: every step node without a locator for its technology leaves a doubt that names node, step and
     technology, and the run history says so."""
     now = datetime.now(UTC).isoformat(timespec="seconds")
-    blocked = dict.fromkeys((node_id for node_id, _, _ in refused), "step_missing")
-    for node_id, step, tech in refused:
-        record_doubt(user_db, flow.key, node_id, step, DOUBT_REASON["step_missing"], {}, "step_missing", technology=tech)
+    blocked = {}
+    for node_id, step, tech in refused:  # a step only a switched-off map holds says which map to switch on
+        off = switched_off_holder(user_db, tech, step) if tech else None
+        blocked[node_id] = f"{OFF_MAP_CODE}:{off.name}" if off else "step_missing"
+        record_doubt(user_db, flow.key, node_id, step, DOUBT_REASON["step_missing"], {}, blocked[node_id], technology=tech)
     first = next(node.id for node in flow.nodes if node.id in blocked)  # flow order
     result = RunResult({}, blocked, {}, stopped=first)
     run_id = record_run(user_db, flow.key, now, now, result.status, first, [
-        {"node_id": node.id, "status": "blocked", "reason": "step_missing", **_named(node)}
+        {"node_id": node.id, "status": "blocked", "reason": blocked[node.id], **_named(node)}
         for node in flow.nodes if node.id in blocked])
     return replace(result, run_id=run_id)
 

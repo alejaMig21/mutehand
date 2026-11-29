@@ -217,7 +217,7 @@ def test_a_node_whose_map_is_off_is_refused_before_anything_is_touched_and_names
 
     result = run_flow(flow, desktop=desktop, user_db=user_db)
 
-    assert result.status == "stopped" and result.blocked == {"b": "step_missing"}
+    assert result.status == "stopped" and result.blocked == {"b": f"step_in_off_map:{default.name}"}
     assert desktop.calls == []
     assert missing_locators(flow, user_db, "paint.exe") == [("b", "open-menu", "paint.exe")]
     assert [m.name for m in holders(user_db, "paint.exe", "open-menu", enabled_only=False)] == [default.name]
@@ -281,3 +281,34 @@ def test_a_copy_of_an_imported_map_and_a_copy_of_that_copy_keep_the_mark_and_a_c
     assert step_report(user_db, find_step(user_db, "paint.exe", "later"))["not_confirmed"] is False
     set_enabled(user_db, second.id, False)
     assert step_report(user_db, find_step(user_db, "paint.exe", "mine-step"))["not_confirmed"] is False  # from the copy of my own map
+
+
+def test_a_refused_run_and_its_doubt_name_the_switched_off_map_and_a_never_taught_step_does_not(tmp_path, monkeypatch):
+    from workflow_factory.queue import last_runs, list_doubts
+
+    user_db = two_layers(tmp_path, monkeypatch)
+    default = next(m for m in list_maps(user_db) if m.origin == "default")
+    set_enabled(user_db, default.id, False)
+    desktop = FakeDesktop(controls=[button("Mine")])
+
+    run_flow(flow_of(Node("a", "open-menu"), Node("b", "never-taught")), desktop=desktop, user_db=user_db)
+
+    details = {d.node_id: d.detail for d in list_doubts(user_db, "open")}
+    assert details == {"a": f"step_in_off_map:{default.name}", "b": "step_missing"}
+    assert desktop.calls == []
+    assert last_runs(user_db)["f"]["status"] == "stopped"
+
+
+def test_home_says_which_switched_off_map_holds_the_missing_step(tmp_path, monkeypatch):
+    from workflow_factory import save_flow
+    from workflow_factory.flows import flow_overview
+
+    user_db = two_layers(tmp_path, monkeypatch)
+    default = next(m for m in list_maps(user_db) if m.origin == "default")
+    set_enabled(user_db, default.id, False)
+    save_flow(user_db, flow_of(Node("a", "open-menu", technology="paint.exe"), Node("b", "never-taught", technology="paint.exe")))
+
+    [entry] = flow_overview(user_db, None)
+
+    assert entry["blocked"]["why"] == "not_learned"
+    assert entry["blocked"]["switched_off"] == {"open-menu": default.name}
