@@ -58,8 +58,12 @@ export const FIELD_SPECS = {
 }
 
 // The editable fields of a node. A step that types text takes a `text` field.
+const COUNT = { name: 'count', label: 'Times to press', optional: true, kind: 'number', placeholder: '1' } // a whole number, 1 to 10000
 export function fieldsOf(node, meta = {}) {
-  if (!node.kind || node.kind === 'step') return ['type_value', 'set_value'].includes(meta.action) ? [{ name: 'text', label: 'Text to type' }] : []
+  if (!node.kind || node.kind === 'step') {
+    if (meta.action === 'press_key') return [COUNT]
+    return ['type_value', 'set_value'].includes(meta.action) ? [{ name: 'text', label: 'Text to type' }] : []
+  }
   const specs = FIELD_SPECS[node.kind === 'data' ? `data:${node.op}` : node.kind] ?? []
   return specs.filter((spec) => !spec.when || spec.when(node))
 }

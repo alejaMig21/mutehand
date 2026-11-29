@@ -5,7 +5,7 @@
 
 import { appLabel } from './catalog.js'
 import { NOT_TRIED } from './knowledge.js'
-import { roleWords } from './words.js'
+import { keyWords, roleWords } from './words.js'
 
 // action -> what comes before and after the control
 const ACTIONS = {
@@ -18,6 +18,7 @@ const ACTIONS = {
   read_value: (app) => ['Reads what', ` shows in ${app}.`],
   paste_text: (app) => [`Pastes text into ${app} where the cursor is, once it finds`, '.'],
   press_keys: (app) => [`Types on the keyboard in ${app}, once it finds`, '.'],
+  press_key: (app, meta) => [`Presses ${keyWords(meta.key)} in ${app}, once it finds`, '.'],
 }
 const OTHER_ACTION = (app) => ['Acts on', ` in ${app}.`] // an action newer than this screen
 
@@ -60,7 +61,7 @@ function actionSentence(meta, app) {
     return [hole ? `The “${hole.hole}” part of the recipe “${hole.recipe}” has not been taught for ${where} yet.`
       : `Nobody has taught this step for ${where} yet.`, '', '']
   }
-  const [lead, tail] = (ACTIONS[meta.action] ?? OTHER_ACTION)(appLabel(meta.app))
+  const [lead, tail] = (ACTIONS[meta.action] ?? OTHER_ACTION)(appLabel(meta.app), meta)
   const role = roleWords(meta.locator?.role || 'item')
   const name = meta.private ? '' : String(meta.locator?.name ?? '').replace(/\s+/g, ' ').trim()
   return name ? [`${lead} the `, name, ` ${role}${tail}`] : [`${lead} ${/^[aeiou]/i.test(role) ? 'an' : 'a'} ${role}${tail}`, '', '']

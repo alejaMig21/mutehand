@@ -2,13 +2,17 @@
 // callers say `hidden` for those, and the words stay general.
 import { appLabel } from './catalog.js'
 import { searchMatches } from './search.js'
+import { keyWords } from './words.js'
 
 const VERBS = {
   click: 'Press', select: 'Select', type_value: 'Type into', set_value: 'Replace the text of', type_secret: 'Type a password into', read_value: 'Read',
-  paste_text: 'Paste into', press_keys: 'Send keys to', drag: 'Drag',
+  paste_text: 'Paste into', press_keys: 'Send keys to', press_key: 'Press a key in', drag: 'Drag',
 }
 const quoted = (names) => names.map((name) => `“${name}”`).join(', ')
 const many = (n, one, other) => `${n} ${n === 1 ? one : other}`
+
+// What a step presses, said on its row and its card; nothing for any other action.
+export const pressWords = ({ action, key }) => (action === 'press_key' ? `Presses ${keyWords(key)}` : '')
 
 // A map in plain words: where it came from and how many steps it holds.
 const ORIGINS = { default: 'Default map', mine: 'Mine', imported: 'Imported' }

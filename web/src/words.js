@@ -17,6 +17,8 @@ const REASONS = {
   secure_field_requires_type_secret: 'A password field can only be filled from a stored secret.',
   action_failed: 'The app refused the step.',
   wrong_window: 'Another window was in front of the app.',
+  invalid_key: 'This step presses a key that is not on the list of keys it may press.',
+  invalid_count: 'The number of presses has to be a whole number from 1 to 10000.',
   user_active: 'You kept using the mouse or keyboard.',
   precondition_not_met: 'Something the step needs was not ready.',
 }
@@ -30,6 +32,11 @@ const ROLES = {
   checkbox: 'checkbox', radiobutton: 'option button', listitem: 'list item', treeitem: 'list item',
 }
 export const roleWords = (role) => ROLES[role] ?? role
+
+// A key the apprentice may press, as the person would say it: "shift+right" is "Shift + Right arrow".
+const KEYS = { right: 'Right arrow', left: 'Left arrow', up: 'Up arrow', down: 'Down arrow', return: 'Enter' }
+const keyName = (part) => KEYS[part] ?? `${part.charAt(0).toUpperCase()}${part.slice(1)}`
+export const keyWords = (key) => (key ? String(key).split('+').map(keyName).join(' + ') : 'a key')
 
 const spaced = (code) => String(code).replaceAll('_', ' ')
 

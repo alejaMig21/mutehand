@@ -6,7 +6,7 @@ import { kindOf, KINDS, parseValue, refKey, showValue } from './bindings.js'
 export default function FieldEditor({ spec, binding, draft, refs, onChange, onDraft }) {
   const mode = binding && 'ref' in binding ? 'ref' : binding && 'expression' in binding ? 'expression' : 'value'
   const current = binding && 'value' in binding ? binding.value : undefined
-  const [kind, setKind] = useState(draft?.kind ?? kindOf(current))
+  const [kind, setKind] = useState(draft?.kind ?? (current === undefined && spec.kind ? spec.kind : kindOf(current)))
   const [text, setText] = useState(draft?.text ?? (current === undefined ? '' : showValue(current)))
   const error = draft?.error ?? ''
   const id = `field-${spec.name}`
@@ -69,7 +69,7 @@ export default function FieldEditor({ spec, binding, draft, refs, onChange, onDr
                 <option value="false">false</option>
               </select>
             ) : (
-              <input id={id} value={text} data-testid={`value-${spec.name}`} aria-invalid={Boolean(error)}
+              <input id={id} value={text} placeholder={spec.placeholder} data-testid={`value-${spec.name}`} aria-invalid={Boolean(error)}
                 onChange={(e) => { setText(e.target.value); setValueFrom(kind, e.target.value) }} />
             )}
           </>

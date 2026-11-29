@@ -17,7 +17,7 @@ import { nodeState, flowTitle, freshTitle, PAUSED_WORDS, reasonWords, runWords }
 
 const NODE_TYPES = { card: NodeCard }
 const EDGE_LOOK = { labelBgPadding: [10, 4], labelBgBorderRadius: 999 } // yes and no on a pill
-const metaOf = (step) => ({ app: step.app, sensitive: step.sensitive, origin: step.origin, action: step.action, locator: step.locator,
+const metaOf = (step) => ({ app: step.app, sensitive: step.sensitive, origin: step.origin, action: step.action, key: step.key, locator: step.locator,
   state: step.state, private: step.private, consent: step.consent, adapted_from: step.adapted_from,
   successes: step.successes, failures: step.failures, counted: step.counted, not_tried: step.not_tried })
 // the whole flow in sight, clear of the notices over the top of the canvas and of the zoom buttons at its foot; a narrow

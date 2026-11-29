@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setAppNames } from './catalog.js'
-import { MAX_MAP_BYTES, deletedWords, exportedWords, fileTooLarge, importedWords, restoredWords, copiedWords, notTriedWords, NOT_TRIED, knowledgeList, knowledgeTarget, mapWords, movedWords, noteWords, permissionWords, stateWords, takeBackWords, teachMessage, giveWords } from './knowledge.js'
+import { MAX_MAP_BYTES, deletedWords, exportedWords, fileTooLarge, importedWords, restoredWords, copiedWords, pressWords, notTriedWords, NOT_TRIED, knowledgeList, knowledgeTarget, mapWords, movedWords, noteWords, permissionWords, stateWords, takeBackWords, teachMessage, giveWords } from './knowledge.js'
 import { relearnMessage } from './stopped.js'
 
 const tech = (app, extra) => ({ app, private: false, state: 'suspect', not_confirmed: false, not_tried: false, map: 'My knowledge', ...extra })
@@ -32,6 +32,11 @@ test('a row has a note only when something needs the person', () => {
   assert.deepEqual(noteWords(row('Save', [], { problems: 2 })), { words: '2 need attention', tone: 'warn' })
 })
 
+test('a step that presses a key says which one, and no other step says anything', () => {
+  assert.equal(pressWords({ action: 'press_key', key: 'shift+right' }), 'Presses Shift + Right arrow')
+  assert.equal(pressWords({ action: 'click', key: null }), '')
+})
+
 test('a technology says in plain words how far it can be trusted', () => {
   assert.deepEqual(stateWords(tech('a.exe', { state: 'trusted' })), { words: 'Trusted', tone: 'ok' })
   assert.deepEqual(stateWords(tech('a.exe', { state: 'suspect' })), { words: 'Worked here, not trusted yet', tone: 'info' })
@@ -44,6 +49,7 @@ test('a permission is said as what it lets the apprentice do, and a private app 
   assert.equal(permissionWords({ control: 'Send', action: 'click' }, false), 'Press “Send”')
   assert.equal(permissionWords({ control: 'Subject', action: 'type_value' }, false), 'Type into “Subject”')
   assert.equal(permissionWords({ control: 'File name', action: 'set_value' }, false), 'Replace the text of “File name”')
+  assert.equal(permissionWords({ control: 'Body', action: 'press_key' }, false), 'Press a key in “Body”')
   assert.equal(permissionWords({ control: '*', action: 'click' }, false), 'Press anything')
   assert.equal(permissionWords({ control: 'Chat with Ana', action: 'click' }, true), 'Press a control')
   assert.equal(permissionWords({ control: 'x', action: 'something_new' }, false), 'something new “x”')

@@ -43,6 +43,12 @@ test('a step takes a text field only when it types text', () => {
   assert.deepEqual(fieldsOf({ step: 'x' }, { action: 'click' }), [])
 })
 
+test('a step that presses a key takes a count, a whole number the person may leave out', () => {
+  const [count, ...others] = fieldsOf({ step: 'x' }, { action: 'press_key', key: 'shift+right' })
+  assert.deepEqual([count.name, count.label, count.optional, count.kind], ['count', 'Times to press', true, 'number'])
+  assert.deepEqual(others, [])
+})
+
 test('what a node gives out can be pointed at, with the choices limited to what exists', () => {
   assert.deepEqual(outputFieldsOf({ step: 'x' }, { action: 'read_value' }), ['value', 'effect'])
   assert.deepEqual(outputFieldsOf({ kind: 'data', op: 'regex' }), ['value', 'match', 'groups'])
