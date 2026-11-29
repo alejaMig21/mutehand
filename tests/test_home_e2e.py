@@ -290,13 +290,14 @@ def test_an_action_learned_again_after_an_update_can_run(tmp_path):
         says(page, "morning", "Worked")
 
 
-def test_a_factory_action_of_an_older_version_waits_to_be_learned_again(tmp_path):
+def test_a_default_map_action_of_an_older_version_is_not_held_back_because_it_has_not_worked_here_yet(tmp_path):
     put_flows(tmp_path)
     write_step(tmp_path / "factory.db", step("print-it", "Print", origin="factory"))
     revalidate_changed_versions(tmp_path / "user.db", "paint.exe", "2.0")
     put_flow(tmp_path, "printing", "Printing", "print-it")
     with home(tmp_path) as (page, _):
-        says(page, "printing", "Paint was updated: “print-it” has to be learned again.")
+        says(page, "printing", "Never run")
+        assert "learned again" not in row(page, "printing").inner_text()
 
 
 def at_home(page):

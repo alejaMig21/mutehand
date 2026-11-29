@@ -186,6 +186,16 @@ export default function Maps({ onChanged }) {
       <h2 id="maps-title">Maps</h2>
       <p className="muted">A map is a set of steps it has learned. Switch a map off to hide its steps without losing them.</p>
       {problem && <p className="error" role="alert" data-testid="error">{problem}</p>}
+      {load.loadError && !maps.length && (
+        <div className="error" role="alert" data-testid="load-error">
+          <span>The maps could not be loaded. {load.loadError}</span><button onClick={reload}>Try again</button>
+        </div>
+      )}
+      {load.loading && <p className="muted" role="status">Loading the maps…</p>}
+      <ul className="maps-list">{base.map((map) => row(map, -1))}</ul>
+      <h3 id="own-maps-title">Your maps</h3>
+      <p className="muted">Where two of your maps know the same step for the same program, the first one in this list wins. Your maps always win over the default map.</p>
+      <ul className="maps-list" aria-labelledby="own-maps-title">{withNotices()}</ul>
       {nowhere && (
         <div className="receiver-missing" role="status" data-testid="no-receiving-map">
           <p><b>Lessons have nowhere to be saved: choose a map to receive them.</b></p>
@@ -198,16 +208,6 @@ export default function Maps({ onChanged }) {
           </div>
         </div>
       )}
-      {load.loadError && !maps.length && (
-        <div className="error" role="alert" data-testid="load-error">
-          <span>The maps could not be loaded. {load.loadError}</span><button onClick={reload}>Try again</button>
-        </div>
-      )}
-      {load.loading && <p className="muted" role="status">Loading the maps…</p>}
-      <ul className="maps-list">{base.map((map) => row(map, -1))}</ul>
-      <h3 id="own-maps-title">Your maps</h3>
-      <p className="muted">Where two of your maps know the same step for the same program, the first one in this list wins. Your maps always win over the default map.</p>
-      <ul className="maps-list" aria-labelledby="own-maps-title">{withNotices()}</ul>
       <div className="map-import">
         <label htmlFor="map-import-file">Import a map from a file</label>
         <input id="map-import-file" data-testid="map-import-file" type="file" accept=".json,application/json" onChange={pick} />
