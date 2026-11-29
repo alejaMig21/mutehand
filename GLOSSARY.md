@@ -24,6 +24,10 @@ _Avoid_: Skill, macro
 One small, indivisible learned action, named by what it does ("Save") and never by a program. It holds one locator per technology it has been learned for, with its precondition, the action itself and the effect measured when it was taught. A step that writes text or selects keeps no effect, so runs neither trust nor reject it. A node of a flow uses it, and it is reusable.
 _Avoid_: Task, action
 
+**Key press**:
+A step whose action is `press_key`: one named key or chord ("Shift + Right arrow") taken from a fixed list and learned with the step. The node says how many times to press it (its count, 1 to 10000). Select a part of a text by pressing a navigation key, then a selecting key, then styling it.
+_Avoid_: Shortcut, hotkey
+
 **Technology**:
 The program, or kind of program, a step is learned for: Excel, Word, Paint. A node records the technology it acts on.
 _Avoid_: App (on screen), platform

@@ -43,6 +43,15 @@ test('a step takes a text field only when it types text', () => {
   assert.deepEqual(fieldsOf({ step: 'x' }, { action: 'click' }), [])
 })
 
+test('a field with a whole-number range refuses 0, 20000 and 2.5 as typed, and takes the ends', () => {
+  const range = { whole: [1, 10000] }
+  for (const bad of ['0', '20000', '2.5', '-1']) assert.equal(parseValue('number', bad, range).ok, false, bad)
+  for (const good of ['1', '10000', '6']) assert.equal(parseValue('number', good, range).ok, true, good)
+  assert.equal(parseValue('number', '2.5').ok, true) // no range, no limit
+  const [count] = fieldsOf({ step: 'x' }, { action: 'press_key', key: 'shift+right' })
+  assert.deepEqual(count.whole, [1, 10000])
+})
+
 test('a step that presses a key takes a count, a whole number the person may leave out', () => {
   const [count, ...others] = fieldsOf({ step: 'x' }, { action: 'press_key', key: 'shift+right' })
   assert.deepEqual([count.name, count.label, count.optional, count.kind], ['count', 'Times to press', true, 'number'])

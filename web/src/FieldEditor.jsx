@@ -12,7 +12,7 @@ export default function FieldEditor({ spec, binding, draft, refs, onChange, onDr
   const id = `field-${spec.name}`
 
   function setValueFrom(nextKind, nextText) {
-    const parsed = parseValue(nextKind, nextText)
+    const parsed = parseValue(nextKind, nextText, spec)
     // text that is not a value yet is kept as typed: saving waits until it is one
     onDraft(parsed.ok ? null : { kind: nextKind, text: nextText, error: parsed.error, label: spec.label })
     if (parsed.ok) onChange({ value: parsed.value })
@@ -56,7 +56,7 @@ export default function FieldEditor({ spec, binding, draft, refs, onChange, onDr
             <select aria-label={`${spec.label}: kind of value`} value={kind} data-testid={`kind-${spec.name}`}
               onChange={(e) => {
                 setKind(e.target.value)
-                const next = e.target.value === 'boolean' ? 'true' : e.target.value === 'json' ? '[]' : e.target.value === 'number' ? '0' : text
+                const next = e.target.value === 'boolean' ? 'true' : e.target.value === 'json' ? '[]' : e.target.value === 'number' ? String(spec.whole?.[0] ?? 0) : text
                 setText(next)
                 setValueFrom(e.target.value, next)
               }}>
