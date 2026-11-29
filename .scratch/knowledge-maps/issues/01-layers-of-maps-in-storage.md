@@ -6,13 +6,18 @@ Spec: `../spec.md`. ADR: `docs/adr/0008-knowledge-maps-in-layers.md`.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A flow runs with steps from two maps, and when both maps know the same step on the same technology the higher layer's locator is the one used
-- [ ] One step name known on two technologies in two different maps is one step with both locators
-- [ ] Teaching saves into the receiving map and never into the default map; with no receiving map the lesson is refused and nothing is saved
-- [ ] A model v2 database starts with its steps and tags as the first user map, receiving, and a second start does not repeat it
-- [ ] A step from the default or an imported map reads as not confirmed until it has worked once on this machine, then not; it runs as steps run today
-- [ ] A node whose map is off is refused before anything is touched and the message names the step and the map
-- [ ] Existing screens and tutor tools keep working; the old factory-file parameter is replaced by the layered read and no second reader remains
-- [ ] Behaviour is proven by engine, API and MCP tests with the stand-in desktop, red before green; existing tests naming the factory file are updated
+- [x] A flow runs with steps from two maps, and when both maps know the same step on the same technology the higher layer's locator is the one used
+- [x] One step name known on two technologies in two different maps is one step with both locators
+- [x] Teaching saves into the receiving map and never into the default map; with no receiving map the lesson is refused and nothing is saved
+- [x] A model v2 database starts with its steps and tags as the first user map, receiving, and a second start does not repeat it
+- [x] A step from the default or an imported map reads as not confirmed until it has worked once on this machine, then not; it runs as steps run today
+- [x] A node whose map is off is refused before anything is touched and the message names the step and the map
+- [x] Existing screens and tutor tools keep working; the old factory-file parameter is replaced by the layered read and no second reader remains
+- [x] Behaviour is proven by engine, API and MCP tests with the stand-in desktop, red before green; existing tests naming the factory file are updated
+
+## Answer
+
+What the apprentice knows is read through a stack of knowledge maps (a registry in the person's database, one file per map, a read-only default map inside the package). The top layer wins, one step name on several technologies is one step with a locator from the highest layer that has it, lessons are saved in the receiving map, and a model v2 database becomes the first user map once. A step from the default or an imported map reads as not confirmed until it works here. Later fixes: a copy keeps its steps not confirmed, shipped steps are not held back by a program version difference, every refusal names the switched-off map.
+Commits: 7158a3b, 6901c8b, e45f3c4, 89e4e54, aad9872.

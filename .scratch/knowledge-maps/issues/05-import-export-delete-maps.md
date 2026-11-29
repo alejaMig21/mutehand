@@ -6,12 +6,17 @@ Spec: `../spec.md`. ADR: `docs/adr/0008-knowledge-maps-in-layers.md`.
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Exporting then importing a map gives a new map with the same steps, tags and locators, and the original is unchanged
-- [ ] An exported file holds no flow, consent, history or secret value
-- [ ] A file that is not a map, is too large or is damaged is refused with a plain reason and nothing is created
-- [ ] Importing never changes an existing map
-- [ ] Deleting a map offers an export, can be undone, and the undo survives a reload
-- [ ] Imported steps read as not confirmed on this machine
-- [ ] Behaviour is proven by API and browser tests with the stand-in desktop and scheduler, red before green
+- [x] Exporting then importing a map gives a new map with the same steps, tags and locators, and the original is unchanged
+- [x] An exported file holds no flow, consent, history or secret value
+- [x] A file that is not a map, is too large or is damaged is refused with a plain reason and nothing is created
+- [x] Importing never changes an existing map
+- [x] Deleting a map offers an export, can be undone, and the undo survives a reload
+- [x] Imported steps read as not confirmed on this machine
+- [x] Behaviour is proven by API and browser tests with the stand-in desktop and scheduler, red before green
+
+## Answer
+
+A map can be imported from a file (always a new map, refused with a plain reason when it is not a map), exported (steps, tags and display names only, nothing from private technologies) and deleted with an export offer first and an undo that survives a reload.
+Commits: 032d423, a025d98, d731e0a.

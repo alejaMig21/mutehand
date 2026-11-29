@@ -6,13 +6,18 @@ Spec: `../spec.md`. ADR: `docs/adr/0008-knowledge-maps-in-layers.md`.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Navigation shows Home and Knowledge only; Apps and its endpoints are gone
-- [ ] Typing "Excel" lists the steps learned for Excel and typing "Save" lists every Save, as in the node panel
-- [ ] A step detail shows each technology with its state; taking a permission back, giving it again, allowing a blocked step again and marking a technology private work from there
-- [ ] A private technology's steps show by name and never a control name or anything read from its screen
-- [ ] A step that must be learned again after an update says so and gives the message to send to the tutor
-- [ ] The Home cards for permission, blocked and relearn lead to the step's detail
-- [ ] It fits 683 px and 390 px, works from the keyboard and a screen reader, and keeps its contrast
-- [ ] Behaviour is proven by browser tests against the real API with the stand-in desktop and scheduler, red before green; the old Apps tests are replaced
+- [x] Navigation shows Home and Knowledge only; Apps and its endpoints are gone
+- [x] Typing "Excel" lists the steps learned for Excel and typing "Save" lists every Save, as in the node panel
+- [x] A step detail shows each technology with its state; taking a permission back, giving it again, allowing a blocked step again and marking a technology private work from there
+- [x] A private technology's steps show by name and never a control name or anything read from its screen
+- [x] A step that must be learned again after an update says so and gives the message to send to the tutor
+- [x] The Home cards for permission, blocked and relearn lead to the step's detail
+- [x] It fits 683 px and 390 px, works from the keyboard and a screen reader, and keeps its contrast
+- [x] Behaviour is proven by browser tests against the real API with the stand-in desktop and scheduler, red before green; the old Apps tests are replaced
+
+## Answer
+
+The Knowledge screen replaces Apps: the step list with the single filter, a detail per technology (state, permission, blocked, relearn, private) and the Home cards that lead to a step.
+Commits: 47adb7e, b4e33a2, b8ca37a.
