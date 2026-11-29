@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS steps (
     derived TEXT,    -- JSON of Derived (rung 2) or NULL
     template TEXT,   -- JSON of Template (rung 3; pixels as base64 .npy) or NULL
     drag_to TEXT,    -- JSON of the drag destination Endpoint or NULL
+    key TEXT,        -- the named key of a press_key step or NULL
     PRIMARY KEY (app, name)
 )
 """
@@ -80,7 +81,8 @@ NAMES_SCHEMA = "CREATE TABLE IF NOT EXISTS app_names (app TEXT PRIMARY KEY, name
 TAGS_SCHEMA = "CREATE TABLE IF NOT EXISTS step_tags (name TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (name, tag))"
 COLUMNS = (
     "app, version, name, precondition, action, role, control_name, automation_id,"
-    " effect, origin, status, factory_successes, factory_failures, frame, mask, capture, sensitive, secret_ref, derived, template, drag_to"
+    " effect, origin, status, factory_successes, factory_failures, frame, mask, capture, sensitive, secret_ref, derived, template,"
+    " drag_to, key"
 )
 PLACEHOLDERS = ", ".join("?" * (COLUMNS.count(",") + 1))
 # what a listing that only names and counts steps reads: everything but the pixels and the frame, which are the heavy part
@@ -177,6 +179,7 @@ class Step:
     derived: Derived | None = None
     template: Template | None = None
     drag_to: Endpoint | None = None  # the destination of a drag, located with its own ladder
+    key: str | None = None  # press_key: the named key it presses (one of PRESS_KEYS), learned with the step
     map_id: str | None = field(default=None, compare=False)  # the map this step was read from; None when built in memory
 
     @property
@@ -265,7 +268,7 @@ def _unpack(blob):
 
 def _row_to_step(row) -> Step:
     (app, version, name, precondition, action, role, control, automation_id, effect, origin,
-     status, factory_successes, factory_failures, frame, mask, capture, sensitive, secret_ref, derived, template, drag_to) = row
+     status, factory_successes, factory_failures, frame, mask, capture, sensitive, secret_ref, derived, template, drag_to, key) = row
     return Step(
         app=app, version=version, name=name, precondition=precondition, action=action,
         locator=Locator(role, control, automation_id), effect=effect,
@@ -276,16 +279,31 @@ def _row_to_step(row) -> Step:
         capture=_unpack(capture),
         sensitive=Sensitivity(sensitive) if sensitive else None, secret_ref=secret_ref,
         derived=_load_derived(derived), template=_load_template(template),
-        drag_to=_load_endpoint(drag_to),
+        drag_to=_load_endpoint(drag_to), key=key,
     )
 
 
-ACTIONS = ("click", "select", "drag", "type_secret", "type_value", "set_value", "read_value", "paste_text", "press_keys")
+ACTIONS = ("click", "select", "drag", "type_secret", "type_value", "set_value", "read_value", "paste_text", "press_keys", "press_key")
+_NAVIGATION = ("right", "left", "up", "down", "home", "end")
+# The keys a press_key step may press: navigation keys alone or with shift or ctrl, and a few editing keys. No letter with
+# ctrl or alt, so no Ctrl+S or Ctrl+C: shortcuts are a feature of their own.
+PRESS_KEYS = (*_NAVIGATION, *(f"{m}+{k}" for m in ("shift", "ctrl") for k in _NAVIGATION),
+              "backspace", "delete", "escape", "tab", "return")
+MAX_PRESSES = 10000  # the most one node may press a key
 
 
 def refused_write(action: str, role: str) -> bool:
     """A grid cell can accept a value write and report it back while the grid stays empty: a run would "finish" blank."""
     return action in ("type_value", "set_value") and role == "cell"
+
+
+def key_problem(action: str, key: str | None) -> str | None:
+    """Why this action and key do not go together, in plain words; None when they do."""
+    if action != "press_key":
+        return None if key is None else "only a press_key step takes a key"
+    if key in PRESS_KEYS:
+        return None
+    return f"a press_key step needs one of these keys, written exactly so: {', '.join(PRESS_KEYS)}"
 
 
 def validate_step(step: Step) -> None:
@@ -305,6 +323,8 @@ def validate_step(step: Step) -> None:
             raise ValueError("a derived point is a fraction of its anchor (0..1), never a screen coordinate")
     if step.action == "drag" and step.drag_to is None:
         raise ValueError("a drag step needs a destination (drag_to)")
+    if problem := key_problem(step.action, step.key):
+        raise ValueError(problem)
 
 
 def _prepare(db: sqlite3.Connection, *schemas: str) -> None:
@@ -330,6 +350,7 @@ def write_step(map_path: Path, step: Step) -> None:
     validate_step(step)
     with closing(sqlite3.connect(map_path)) as db, db:
         db.execute(SCHEMA)
+        add_text_column(db, "steps", "key")  # a file written before press_key: grown the first time it is written to
         loc = step.locator
         db.execute(
             f"INSERT OR REPLACE INTO steps ({COLUMNS}) VALUES ({PLACEHOLDERS})",
@@ -340,8 +361,19 @@ def write_step(map_path: Path, step: Step) -> None:
              json.dumps(list(step.mask)), _pack(step.capture),
              str(step.sensitive) if step.sensitive else None, step.secret_ref,
              json.dumps(asdict(step.derived)) if step.derived else None,
-             _dump_template(step.template), _dump_endpoint(step.drag_to)),
+             _dump_template(step.template), _dump_endpoint(step.drag_to), step.key),
         )
+
+
+def step_rows(db: sqlite3.Connection, columns: str = COLUMNS, tail: str = "", args: tuple = ()) -> list:
+    """The step rows of a map file, whichever version wrote it: a column the file lacks reads as NULL, and the file is
+    never changed (the default map is read-only)."""
+    have = {row[1] for row in db.execute("PRAGMA table_info(steps)")}
+    if not have:
+        return []
+    if "key" not in have:
+        columns = ", ".join("NULL" if column.strip() == "key" else column.strip() for column in columns.split(","))
+    return db.execute(f"SELECT {columns} FROM steps {tail}", args).fetchall()
 
 
 def _select(db: sqlite3.Connection, sql: str, args: tuple = ()) -> list:
@@ -361,7 +393,7 @@ def find_step(user_db: Path, app: str, name: str) -> Step | None:
         if db is None:
             continue
         with closing(db):
-            rows = _select(db, f"SELECT {COLUMNS} FROM steps WHERE app = ? AND name = ?", (app, name))
+            rows = step_rows(db, COLUMNS, "WHERE app = ? AND name = ?", (app, name))
         if rows:
             return replace(_row_to_step(rows[0]), map_id=layer.id)
     return None
@@ -565,7 +597,7 @@ def list_steps(user_db: Path, light: bool = False) -> list[Step]:
         if db is None:
             continue
         with closing(db):
-            for row in _select(db, f"SELECT {columns} FROM steps"):
+            for row in step_rows(db, columns):
                 step = replace(_row_to_step(row), map_id=layer.id)
                 found[(step.app, step.name)] = step
     return sorted(found.values(), key=lambda step: (step.app, step.name))
@@ -627,6 +659,7 @@ def step_to_dict(step: Step) -> dict:
         "derived": asdict(step.derived) if step.derived else None,
         "template": json.loads(_dump_template(step.template)) if step.template else None,
         "drag_to": json.loads(_dump_endpoint(step.drag_to)) if step.drag_to else None,
+        "key": step.key,
     }
 
 
@@ -647,6 +680,7 @@ def step_from_dict(data: dict) -> Step:
             derived=_load_derived(json.dumps(data["derived"])) if data.get("derived") else None,
             template=_load_template(json.dumps(data["template"])) if data.get("template") else None,
             drag_to=_load_endpoint(json.dumps(data["drag_to"])) if data.get("drag_to") else None,
+            key=data.get("key"),
         )
     except (KeyError, TypeError) as error:
         raise ValueError(f"not a valid step: {error}") from None

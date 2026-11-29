@@ -4,7 +4,7 @@ import { appLabel, chipFor } from './catalog.js'
 import ChatMessage from './ChatMessage.jsx'
 import { TeachFirst } from './FirstDay.jsx'
 import { Icon } from './icons.jsx'
-import { giveWords, NOT_TRIED, knowledgeList, noteWords, notTriedWords, permissionWords, stateWords, stopsWords, takeBackWords, teachMessage } from './knowledge.js'
+import { giveWords, NOT_TRIED, knowledgeList, noteWords, notTriedWords, permissionWords, pressWords, stateWords, stopsWords, takeBackWords, teachMessage } from './knowledge.js'
 import Maps from './Maps.jsx'
 import Screen from './Screen.jsx'
 import { relearnMessage } from './stopped.js'
@@ -99,6 +99,7 @@ export default function Knowledge({ target, onTarget }) {
                       <span className="muted" title={programs.join(', ')}>
                         {programs.slice(0, SHOWN_PROGRAMS).join(', ')}{programs.length > SHOWN_PROGRAMS && ` +${programs.length - SHOWN_PROGRAMS} more`}
                       </span>
+                      {pressWords(row) && <span className="muted">{pressWords(row)}</span>}
                       {row.tags.length > 0 && <span className="muted">Tags: {row.tags.join(', ')}</span>}
                       {maps.length > 0 && <span className="muted">From {maps.join(', ')}</span>}
                     </span>
@@ -147,6 +148,7 @@ function StepCard({ name, onClose, onChanged }) {
       <header>
         <div className="app-words">
           <h2 id="step-card-title" tabIndex={-1} ref={heading}>{name}</h2>
+          {ready && pressWords(detail) && <span className="muted">{pressWords(detail)}</span>}
           {ready && detail.tags.length > 0 && <span className="muted">Tags: {detail.tags.join(', ')}</span>}
         </div>
         <button data-testid="step-close" onClick={onClose}>Close <Icon name="chevronup" size={20} /></button>

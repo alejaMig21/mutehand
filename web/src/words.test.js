@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { blockedWords, timeWords, nodeState, effectWords, flowTitle, freshTitle, lastRunWords, PAUSED_WORDS, reasonWords, runNoteWords, runWords, whenWords, whyWords } from './words.js'
+import { keyWords, blockedWords, timeWords, nodeState, effectWords, flowTitle, freshTitle, lastRunWords, PAUSED_WORDS, reasonWords, runNoteWords, runWords, whenWords, whyWords } from './words.js'
 
 test('a node says how far the run got with it, and nothing is left running after a run ends', () => {
   const run = (status, nodes) => ({ status, nodes })
@@ -18,12 +18,18 @@ test('a node says how far the run got with it, and nothing is left running after
 test('every reason a run can stop for is said in a sentence, never as a code', () => {
   const reasons = ['no_consent', 'control_not_found', 'unreadable', 'out_of_frame', 'rejected', 'to_revalidate',
     'template_no_match', 'missing_input', 'bad_data', 'unsendable_text', 'effect_mismatch', 'step_missing', 'action_failed', 'cell_requires_paste_text',
-    'wrong_window', 'user_active', 'precondition_not_met', 'secure_field_requires_type_secret']
+    'wrong_window', 'user_active', 'precondition_not_met', 'secure_field_requires_type_secret', 'invalid_key', 'invalid_count']
   for (const reason of reasons) {
     assert.doesNotMatch(reasonWords(reason), /_|^Stopped:/, reason)
     assert.match(reasonWords(reason), /^[A-Z].*\.$/, reason)
   }
   assert.match(reasonWords('something_new'), /something new/) // an unknown one still reads as words
+})
+
+test('a key is said as the person would say it', () => {
+  assert.deepEqual(['right', 'shift+left', 'ctrl+end', 'return', 'escape', 'backspace', 'ctrl+shift+down'].map(keyWords),
+    ['Right arrow', 'Shift + Left arrow', 'Ctrl + End', 'Enter', 'Escape', 'Backspace', 'Ctrl + Shift + Down arrow'])
+  assert.equal(keyWords(null), 'a key')
 })
 
 test('run results and effects are plain words', () => {

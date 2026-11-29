@@ -32,6 +32,7 @@ from workflow_factory.steps import (
     all_tags,
     app_names,
     find_step,
+    key_problem,
     list_steps,
     record_app_name,
     refused_write,
@@ -239,33 +240,41 @@ def teach_step(
     user_db: Path, desktop: Desktop, name: str, locator: Locator, action: str = "click",
     sensitive: Sensitivity | None = None, secret_ref: str | None = None, tags: list[str] | None = None,
     point: tuple[float, float] | None = None, to: Locator | None = None, to_point: tuple[float, float] | None = None,
+    key: str | None = None,
 ) -> dict:
     """Perform the action once, measure its effect and save the step at once (autosave). A step is named by what it
     does: its name is refused if it carries a technology. `tags` are pattern tags, merged into the step's by name. It goes
     into the receiving map, and with none to take it nothing is done at all. A drag takes `point` (a fraction of the
     source control), a destination control `to` (default: the source) and `to_point` (a fraction of the destination);
-    they are checked before the app is touched."""
+    they are checked before the app is touched. `key` goes with the press_key action only: the named key (one of
+    PRESS_KEYS) the step presses; teaching proves the control and presses nothing."""
     try:
         receiving = receiving_map(user_db)
     except NoReceivingMap as refusal:
         return {"status": "no_receiving_map", "message": str(refusal)}
+    if problem := key_problem(action, key):
+        return {"status": "invalid_key", "message": problem}
     if not _points_ok(action, point, to, to_point):
         return {"status": "invalid_point", "message": (
             "A drag needs a source point and a destination point, each two fractions between 0 and 1 of its control "
             "(0,0 is the top left, 1,1 the bottom right). A click may take one point of its control, never a "
             "destination, and no other action takes points or a destination.")}
-    key = desktop.app_key()
-    if given := technology_in(user_db, name, key.process, key.name.strip().removesuffix(".exe")):
+    app = desktop.app_key()
+    if given := technology_in(user_db, name, app.process, app.name.strip().removesuffix(".exe")):
         return {"status": "name_has_technology", "message": (
             f"A step name must say what it does and must not contain a technology name or a program's process name "
             f"({given!r} is one). Name the step by its action, for example 'Save', and teach it again.")}
-    elsewhere = [s for s in list_steps(user_db, light=True)  # the action kind belongs to the step as a whole
-                 if s.name == name and plain_app(s.app) != plain_app(key.process) and s.action != action]
+    on_others = [s for s in list_steps(user_db, light=True) if s.name == name and plain_app(s.app) != plain_app(app.process)]
+    elsewhere = [s for s in on_others if s.action != action]  # the action kind belongs to the step as a whole
     if elsewhere:
         return {"status": "action_differs", "message": (
             f"The step {name!r} already exists with the action {elsewhere[0].action!r} on {elsewhere[0].app}, and a step "
             f"has one action everywhere. Give this {action!r} action its own name and teach it again.")}
-    record_app_name(user_db, key)
+    if other := next((s for s in on_others if s.key != key), None):  # the same action everywhere, so a press_key step
+        return {"status": "key_differs", "message": (                    # presses the same key everywhere
+            f"The step {name!r} already presses {other.key!r} on {other.app}, and a step presses one key everywhere. "
+            f"Give this {key!r} key its own name and teach it again.")}
+    record_app_name(user_db, app)
     destination = to or locator
     geometry = {}
     if action == "click" and point:  # a physical click: the engine replays it through the derived point
@@ -273,8 +282,8 @@ def teach_step(
     if action == "drag":
         point, to_point = tuple(point), tuple(to_point)
         geometry = dict(derived=Derived(locator, *point), drag_to=Endpoint(destination, Derived(destination, *to_point)))
-    candidate = Step(app=key.process, version=key.version, name=name, locator=locator,
-                       action=action, sensitive=sensitive, secret_ref=secret_ref, **geometry)
+    candidate = Step(app=app.process, version=app.version, name=name, locator=locator,
+                       action=action, sensitive=sensitive, secret_ref=secret_ref, key=key, **geometry)
     category = effective_sensitivity(candidate)  # declared, or implied by the action or the control name
     candidate = replace(candidate, sensitive=category)
     validate_step(candidate)  # refuse before touching the app: a step that cannot be saved never runs
@@ -299,7 +308,7 @@ def teach_step(
             return {"status": "destination_not_found"}
         if not target.readable or target.secure:
             return {"status": "unreadable"}
-    if moves_mouse(action, point if action == "click" else None) and desktop.foreground_app().lower() != key.process:
+    if moves_mouse(action, point if action == "click" else None) and desktop.foreground_app().lower() != app.process:
         return {"status": "wrong_window"}  # a physical click lands on whatever window covers the spot
     before = set(desktop.snapshot())
     if action == "drag":
@@ -309,16 +318,16 @@ def teach_step(
     elif action == "read_value":
         desktop.read_text(control)  # a read acts on nothing: the step is taught by proving the control answers
     elif action == "select":
-        refused = select(desktop, key.process, control)
+        refused = select(desktop, app.process, control)
         if refused:
             return {"status": refused}
     elif action == "click" and point:
         desktop.click_at(control, *point)
-    elif action not in TEXT_ACTIONS:  # no text to write yet: finding the control is the whole proof
+    elif action not in (*TEXT_ACTIONS, "press_key"):  # no text to write yet: finding the control is the whole proof
         desktop.click(control)
     effect = effect_of(before, set(desktop.snapshot()))
     # no effect a run could contradict: nothing was done, or what a selection changes depends on what is selected
-    taught = "" if action in TEXT_ACTIONS or action == "select" else str(effect)
+    taught = "" if action in (*TEXT_ACTIONS, "select", "press_key") else str(effect)
     save_step(user_db, replace(candidate, sensitive=category, effect=taught, frame=desktop.frame()))
     return {"status": "saved", "step": name, "effect": str(effect), "tags": add_tags(user_db, name, tags or []),
             "map": receiving.name}

@@ -73,7 +73,7 @@ def map_report(path: Path, private: frozenset[str] = frozenset(), name: str = ""
     technologies: dict[str, dict] = {}
     names: dict[str, set[str]] = {}
     hidden_only: set[str] = set()
-    images, texts, text_fields = [], [], set()
+    images, texts, keys, text_fields = [], [], [], set()
     counted = {"images": 0, "texts": 0}
     for row in sorted(rows, key=lambda r: (r["app"], r["name"])):
         technology, is_private = row["app"], plain_app(row["app"]) in private
@@ -88,6 +88,8 @@ def map_report(path: Path, private: frozenset[str] = frozenset(), name: str = ""
             hidden_only.add(row["name"])
             continue
         entry["versions"].add(row["version"])
+        if row.get("key"):  # a name from a fixed list, not text a program showed; a file older than the key has none
+            keys.append({"step": row["name"], "technology": technology, "key": row["key"]})
         names.setdefault(row["name"], set()).add(technology)
         images += [{"step": row["name"], "technology": technology, "kind": kind, "width": w, "height": h}
                    for kind, w, h in step_images]
@@ -102,6 +104,7 @@ def map_report(path: Path, private: frozenset[str] = frozenset(), name: str = ""
         "steps": [{"name": n, "tags": sorted(tags.get(n, ())), "technologies": sorted(t)} for n, t in sorted(names.items())],
         "private_steps": len(hidden_only - names.keys()),
         "images": images,
+        "keys": keys,
         "texts": texts,
         "private": counted,
         "text_fields": sorted(text_fields | ({"display_name"} if display else set())),

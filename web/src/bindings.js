@@ -17,12 +17,17 @@ export function kindOf(value) {
 }
 
 // What the person typed, read as the kind they chose. Never guesses: a bad number is an error, not a text.
-export function parseValue(kind, text) {
+export function parseValue(kind, text, spec = {}) {
   if (kind === 'text') return { ok: true, value: text }
   if (kind === 'boolean') return { ok: true, value: text === 'true' }
   if (kind === 'number') {
     const n = Number(text)
-    return text.trim() !== '' && Number.isFinite(n) ? { ok: true, value: n } : { ok: false, error: 'Type a number' }
+    if (text.trim() === '' || !Number.isFinite(n)) return { ok: false, error: 'Type a number' }
+    if (spec.whole) {
+      const [low, high] = spec.whole // a field that counts: a whole number inside its range
+      if (!Number.isInteger(n) || n < low || n > high) return { ok: false, error: `Type a whole number from ${low} to ${high}` }
+    }
+    return { ok: true, value: n }
   }
   try {
     const value = JSON.parse(text)
@@ -58,8 +63,12 @@ export const FIELD_SPECS = {
 }
 
 // The editable fields of a node. A step that types text takes a `text` field.
+const COUNT = { name: 'count', label: 'Times to press', optional: true, kind: 'number', placeholder: '1', whole: [1, 10000] } // mirrors MAX_PRESSES in steps.py
 export function fieldsOf(node, meta = {}) {
-  if (!node.kind || node.kind === 'step') return ['type_value', 'set_value'].includes(meta.action) ? [{ name: 'text', label: 'Text to type' }] : []
+  if (!node.kind || node.kind === 'step') {
+    if (meta.action === 'press_key') return [COUNT]
+    return ['type_value', 'set_value'].includes(meta.action) ? [{ name: 'text', label: 'Text to type' }] : []
+  }
   const specs = FIELD_SPECS[node.kind === 'data' ? `data:${node.op}` : node.kind] ?? []
   return specs.filter((spec) => !spec.when || spec.when(node))
 }

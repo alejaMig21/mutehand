@@ -44,9 +44,11 @@ from workflow_factory.queue import (
     save_checkpoint,
 )
 from workflow_factory.steps import (
+    MAX_PRESSES,
     Status,
     current_status,
     find_step,
+    key_problem,
     record_app_name,
     record_outcome,
     refused_write,
@@ -77,7 +79,7 @@ MAX_USER_WAIT_SECONDS = 600.0  # a person who never stops ends in a doubt, not a
 # ponytail: fixed wait, the app gives no sign that it read the clipboard; raise it if a slower app pastes the old content
 PASTE_READ_SECONDS = 1.0
 SELECT_SETTLE_SECONDS = 0.5  # let the app close its editor before the effect is measured
-KEY_ACTIONS = ("type_value", "type_secret", "paste_text", "press_keys")  # real keys: the foreground window must be the app's
+KEY_ACTIONS = ("type_value", "type_secret", "paste_text", "press_keys", "press_key")  # real keys: the foreground window must be the app's
 TEXT_ACTIONS = ("type_value", "set_value", "paste_text", "press_keys")  # they write the text of the node
 EMERGENCY_STOP = threading.Event()  # set by the global hotkey: every running flow stops at once
 
@@ -302,6 +304,8 @@ DOUBT_REASON = {
     "missing_input": Reason.PRECONDITION_NOT_MET,
     "bad_data": Reason.PRECONDITION_NOT_MET,
     "unsendable_text": Reason.PRECONDITION_NOT_MET,
+    "invalid_key": Reason.PRECONDITION_NOT_MET,
+    "invalid_count": Reason.PRECONDITION_NOT_MET,
     "cell_requires_paste_text": Reason.PRECONDITION_NOT_MET,
     "effect_mismatch": Reason.PRECONDITION_NOT_MET,
     "step_missing": Reason.PRECONDITION_NOT_MET,
@@ -357,9 +361,15 @@ def _gate(step, user_db, key, desktop):
 
 
 def effect_of(before, after) -> Effect:
-    if after - before:
+    added, removed = after - before, before - after
+    for role in {c.role for c in added} & {c.role for c in removed}:  # one control out and one in with the same role: a new label
+        gone, came = [c for c in removed if c.role == role], [c for c in added if c.role == role]
+        for pair in zip(gone, came, strict=False):
+            removed.discard(pair[0])
+            added.discard(pair[1])
+    if added:
         return Effect.REVEALED
-    if before - after:
+    if removed:
         return Effect.CLOSED_DIALOG
     return Effect.NO_CHANGE
 
@@ -369,6 +379,19 @@ def _text_of(node: Node, state) -> str:
     if "text" in node.fields:
         return str(resolve(node.fields["text"], state.outputs, state.context))
     return str(state.context[node.inputs[0][0]])
+
+
+def _count_of(node: Node, state) -> int | None:
+    """How many times a press_key node presses its key: its `count` field (1 when it has none), or None when that is not a
+    whole number from 1 to MAX_PRESSES. A number that arrives as text or as 3.0 counts, as data from another node may."""
+    if "count" not in node.fields:
+        return 1
+    count = resolve(node.fields["count"], state.outputs, state.context)
+    if isinstance(count, str) and count.isascii() and count.isdigit() and len(count) <= 6:
+        count = int(count)
+    elif isinstance(count, float) and count.is_integer():
+        count = int(count)
+    return count if type(count) is int and 1 <= count <= MAX_PRESSES else None
 
 
 # Keys the product knows by name. Anything else is pasted, not typed: a key name nobody tested could hit the wrong key.
@@ -402,6 +425,11 @@ def _input_problem(node: Node, step, state) -> str | None:
             return "missing_input"
     if step.action == "press_keys" and _keys_for(_text_of(node, state)) is None:
         return "unsendable_text"  # letters, digits, spaces and new lines only: paste anything else
+    if step.action == "press_key":
+        if key_problem(step.action, step.key):  # a map written by hand: the list of keys is checked again at run time
+            return "invalid_key"
+        if _count_of(node, state) is None:
+            return "invalid_count"
     for name, type_name in node.inputs:
         if name not in context:
             return "missing_input"
@@ -481,6 +509,7 @@ class _Run:
         self.retrying = set()  # nodes whose last failure asked for a pause and another try
         self.continued = {}
         self.nodes = {node.id: node for node in flow.nodes}
+        self.sent = {}  # node id -> the presses a press_key node has made in this attempt
 
     def save(self) -> None:
         with self.lock:
@@ -497,6 +526,7 @@ class _Run:
         if step is None:  # a flow naming a step nobody taught: a doubt, not a crash
             return "step_missing", None, None
         lock = PHYSICAL_INPUT if node.exclusive_input or step.uses_physical_input else nullcontext()
+        self.sent.pop(node.id, None)  # a new attempt presses from the start; only a pause for the person goes on
         while True:
             with lock:
                 outcome = self._replay(node, step, site)
@@ -559,6 +589,21 @@ class _Run:
             site.desktop.press_key(key)
         return None
 
+    def _press_key(self, node: Node, step, site: _Site):
+        """The step's key, `count` times, one real key at a time. Before every key: the program is in front, the person is
+        not at the mouse or keyboard (the run pauses, then goes on from the key it had reached), no stop was asked."""
+        desktop = site.desktop
+        for _ in range(self.sent.get(node.id, 0), _count_of(node, self.state)):
+            if desktop.foreground_app().lower() != site.key.process:
+                return "wrong_window"
+            if self._user_active(site):
+                return _USER_ACTIVE
+            self._stop_if_asked()  # looked at last, right before the key goes out
+            desktop.press_key(step.key)
+            self.sent[node.id] = self.sent.get(node.id, 0) + 1
+            self.baselines[site.tech] = desktop.input_fingerprint()  # our own key is not the person's
+        return None
+
     def _replay(self, node: Node, step, site: _Site):
         desktop = site.desktop
         physical = node.exclusive_input or step.uses_physical_input
@@ -587,6 +632,12 @@ class _Run:
                 return reason, None, step
         elif step.action == "press_keys":
             reason = self._type_keys(node, site)
+            if reason:
+                return reason, None, step
+        elif step.action == "press_key":
+            reason = self._press_key(node, step, site)
+            if reason is _USER_ACTIVE:
+                return _USER_ACTIVE
             if reason:
                 return reason, None, step
         elif step.action == "type_secret":

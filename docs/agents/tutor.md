@@ -12,7 +12,7 @@ None. Opening Claude Code in this folder and approving the `workflow-factory` se
 The tools, with their arguments (`?` marks an optional one):
 
 - Look: `observe_app(app)`, `mark_app_private(app)`, `set_study_order(app, steps)`, `study_status(app)`.
-- Teach: `teach_step(app, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?, tags?, point?, to_role?, to_control_name?, to_automation_id?, to_point?)`
+- Teach: `teach_step(app, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?, tags?, point?, to_role?, to_control_name?, to_automation_id?, to_point?, key?)`
   (`teach_lesson(app, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?)` is its old name, without `tags`).
 - Consent and doubts: `record_consent(app, control, action)`, `list_open_doubts()`,
   `answer_doubt(app, doubt_id, name, role, control_name, automation_id?, action?, sensitive?, secret_ref?)`.
@@ -106,6 +106,21 @@ A control whose normal click does nothing useful (a menu button that opens only 
 `[fx, fy]`, fractions 0 to 1 of the control, and no `to` or `to_point`. That click is physical: it takes the mouse and lands on
 whatever window covers the spot, so the program must be in front. If it is not, nothing is clicked and nothing is saved
 (`wrong_window`); a run refuses the same way. Bad fractions are `invalid_point`. A plain click without `point` stays semantic.
+
+## Press a named key
+
+`action="press_key"` with `key` presses one named key in the program that is in front: move the caret (`right`, `left`, `up`,
+`down`, `home`, `end`), select by position (the same with `shift+`), jump (the same with `ctrl+`), or edit (`backspace`, `delete`,
+`escape`, `tab`, `return`). It is how text editing is taught: "Move right" is the key `right`, "Select right" is `shift+right`.
+The key is learned once with the step. How many times is the node's own field `count` (a whole number from 1 to 10000, 1 when it
+has none), fixed or bound to another node's output. Use it after a click step that puts the caret where it should start.
+
+Only the keys above are accepted, written exactly so. Anything else (`ctrl+s`, `ctrl+c`, a letter, `alt+...`) is refused with
+`invalid_key` before the app is touched: keyboard shortcuts are not part of this. The same step name on another program must press
+the same key (`key_differs`, like `action_differs`). Like `press_keys`, teaching only proves the control can be reached and presses
+nothing. A run presses the key one real press at a time, only while the program is in front (`wrong_window` before any key), pauses
+while the person uses the mouse or keyboard, and stops at once on the emergency stop. A count that is not a whole number in range
+stops the node with `invalid_count`. Warn the person that these steps take over the keyboard.
 
 ## Grids, cells and crowded windows
 

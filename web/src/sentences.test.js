@@ -7,7 +7,7 @@ const words = (...args) => sentenceOf(...args).join('')
 const meta = (action, extra) => ({ app: 'paint.exe', action, locator: { role: 'button', name: 'Menu' }, ...extra })
 
 test('each way a step acts has its own sentence, with the control and the app', () => {
-  const said = Object.fromEntries(['click', 'select', 'drag', 'type_value', 'set_value', 'type_secret', 'read_value', 'paste_text', 'press_keys']
+  const said = Object.fromEntries(['click', 'select', 'drag', 'type_value', 'set_value', 'type_secret', 'read_value', 'paste_text', 'press_keys', 'press_key']
     .map((action) => [action, words({ step: 'open-menu' }, meta(action))]))
 
   assert.deepEqual(said, {
@@ -20,9 +20,17 @@ test('each way a step acts has its own sentence, with the control and the app', 
     read_value: 'Reads what the Menu button shows in Paint.',
     paste_text: 'Pastes text into Paint where the cursor is, once it finds the Menu button.',
     press_keys: 'Types on the keyboard in Paint, once it finds the Menu button.',
+    press_key: 'Presses a key in Paint, once it finds the Menu button.',
   })
   assert.equal(sentenceOf({ step: 'open-menu' }, meta('click'))[1], 'Menu') // the control stands apart, to be shown strong
   assert.equal(words({ step: 'x' }, meta('something_new')), 'Acts on the Menu button in Paint.')
+})
+
+test('a step that presses a key says which key, and how many times is left to its count field', () => {
+  const press = (key) => words({ step: 'x', fields: { count: { value: 777 } } }, meta('press_key', { key }))
+  assert.equal(press('shift+right'), 'Presses Shift + Right arrow in Paint, once it finds the Menu button.')
+  assert.equal(press('ctrl+home'), 'Presses Ctrl + Home in Paint, once it finds the Menu button.')
+  assert.equal(press('return'), 'Presses Enter in Paint, once it finds the Menu button.')
 })
 
 test('a control with no name, or a name that may be screen content of a private app, is only called by what it is', () => {

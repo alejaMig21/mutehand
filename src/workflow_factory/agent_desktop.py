@@ -26,6 +26,42 @@ from workflow_factory.desktop import AppKey, Control, DesktopError, Frame
 from workflow_factory.humanize import glide
 
 Runner = Callable[[list[str], str | None], str]
+
+_MODIFIER_KEYS = {"shift": 0x10, "ctrl": 0x11, "alt": 0x12}
+_NAVIGATION_KEYS = {"end": 0x23, "home": 0x24, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "delete": 0x2E}
+
+
+def nav_key_events(combo: str) -> list[tuple[int, bool, bool]] | None:
+    """(virtual key, is release, extended) events for a navigation key with optional modifiers, or None for any other key.
+
+    agent-desktop sends arrows, Home, End and Delete without the extended flag: with NumLock on, Windows then reads Shift + arrow
+    as a numeric-pad key and drops the Shift, so nothing gets selected."""
+    *modifiers, key = combo.lower().split("+")
+    if key not in _NAVIGATION_KEYS or any(m not in _MODIFIER_KEYS for m in modifiers):
+        return None
+    mods = [_MODIFIER_KEYS[m] for m in modifiers]
+    vk = _NAVIGATION_KEYS[key]
+    return [*((m, False, False) for m in mods), (vk, False, True), (vk, True, True), *((m, True, False) for m in reversed(mods))]
+
+
+def _send_input(events: list[tuple[int, bool, bool]]) -> None:
+    """Real keyboard input to whichever window is in front, like `agent-desktop --headed press`."""
+    class _Key(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                    ("dwExtraInfo", ctypes.c_size_t)]
+
+    class _Pad(ctypes.Union):  # as large as the biggest INPUT member, so the struct size is the one SendInput expects
+        _fields_ = [("ki", _Key), ("pad", ctypes.c_byte * 32)]
+
+    class _Input(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", _Pad)]
+
+    inputs = (_Input * len(events))()
+    for slot, (vk, release, extended) in zip(inputs, events, strict=True):
+        slot.type = 1  # INPUT_KEYBOARD
+        slot.u.ki = _Key(vk, 0, (2 if release else 0) | (1 if extended else 0), 0, 0)
+    if ctypes.windll.user32.SendInput(len(events), inputs, ctypes.sizeof(_Input)) != len(events):
+        raise AgentDesktopError("KEY_NOT_SENT", "Windows refused the key")
 SNAPSHOT_ATTEMPTS = 5
 SLOW_FIND_MS = "20000"
 
@@ -277,7 +313,7 @@ class AgentDesktop:
         self, app: str, runner: Runner = _run_cli, settle_seconds: float = 0.5,
         version_of=version_of_pid, system_frame_fields=system_frame_fields,
         read_secret=read_secret, move_cursor=None, cursor_position=None,
-        glide_pause=time.sleep, rng=random, name_of=product_name_of_pid,
+        glide_pause=time.sleep, rng=random, name_of=product_name_of_pid, send_input=_send_input,
     ):
         self._app = app
         self._version_of = version_of
@@ -288,6 +324,7 @@ class AgentDesktop:
         self._cursor_position = cursor_position or _get_cursor_pos
         self._glide_pause, self._rng = glide_pause, rng
         self._runner = runner
+        self._send_input = send_input
         self._settle = settle_seconds  # ponytail: fixed pause, poll for stability if apps repaint slower
 
     def _call(self, args: list[str], stdin: str | None = None) -> dict:
@@ -399,7 +436,11 @@ class AgentDesktop:
         self._call(["set-value", control.ref, "--stdin"], stdin=text)  # replaces what the field held; takes no focus
 
     def press_key(self, key: str) -> None:
-        self._call(["--headed", "press", key])  # real input: it goes to whichever window is in the foreground
+        events = nav_key_events(key)
+        if events:
+            self._send_input(events)  # extended flag: the CLI would send these as numeric-pad keys
+        else:
+            self._call(["--headed", "press", key])  # real input: it goes to whichever window is in the foreground
 
     @staticmethod
     def _clip(action, *args):
