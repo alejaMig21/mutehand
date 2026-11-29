@@ -19,7 +19,7 @@ const NODE_TYPES = { card: NodeCard }
 const EDGE_LOOK = { labelBgPadding: [10, 4], labelBgBorderRadius: 999 } // yes and no on a pill
 const metaOf = (step) => ({ app: step.app, sensitive: step.sensitive, origin: step.origin, action: step.action, locator: step.locator,
   state: step.state, private: step.private, consent: step.consent, adapted_from: step.adapted_from,
-  successes: step.successes, failures: step.failures, counted: step.counted })
+  successes: step.successes, failures: step.failures, counted: step.counted, not_tried: step.not_tried })
 // the whole flow in sight, clear of the notices over the top of the canvas and of the zoom buttons at its foot; a narrow
 // window has no room to spare
 const fit = () => {
@@ -228,8 +228,19 @@ function EditorScreen({ ref, active, onOpen, onBack, onUnsaved, following, tried
   }, [onNodesChange])
 
   // once the new node is on the canvas; one that has left the screen by then has no size to fit into
-  const refit = () => setTimeout(() => {
-    if (document.querySelector('.canvas')?.offsetWidth) fitView({ ...fit(), duration: 200 })
+  const refit = (added) => setTimeout(() => {
+    if (!document.querySelector('.canvas')?.offsetWidth) return
+    fitView({ ...fit(), duration: 200 })
+    // in a window so narrow that the panel is far below the canvas the person is looking at the list: the canvas comes into view
+    // with the new node, which takes the focus. Beside the canvas nothing moves, so the keyboard stays in the panel.
+    setTimeout(() => {
+      const canvas = document.querySelector('.canvas')
+      const card = canvas?.querySelector(`.react-flow__node[data-id="${added}"]`)
+      const { top, bottom } = canvas?.getBoundingClientRect() ?? { top: 0, bottom: 0 }
+      if (!card || (top >= 0 && bottom <= window.innerHeight)) return
+      canvas.scrollIntoView({ block: 'nearest' })
+      card.focus({ preventScroll: true })
+    }, 260)
   }, 60)
 
   // New nodes join after the chosen node, or after the last one. With a node chosen the new one takes its place as the
@@ -241,7 +252,7 @@ function EditorScreen({ ref, active, onOpen, onBack, onUnsaved, following, tried
     setNodes(joined.nodes.map((n) => ({ ...n, selected: n.id === chosen })))
     setEdges(joined.edges)
     setSelectedId(chosen)
-    if (!dropped) refit()
+    if (!dropped) refit(added[added.length - 1].id)
   }
 
   const addNode = (node, dropped) => {

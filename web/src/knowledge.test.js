@@ -4,7 +4,7 @@ import { setAppNames } from './catalog.js'
 import { MAX_MAP_BYTES, deletedWords, exportedWords, fileTooLarge, importedWords, restoredWords, copiedWords, notTriedWords, NOT_TRIED, knowledgeList, knowledgeTarget, mapWords, movedWords, noteWords, permissionWords, stateWords, takeBackWords, teachMessage, giveWords } from './knowledge.js'
 import { relearnMessage } from './stopped.js'
 
-const tech = (app, extra) => ({ app, private: false, state: 'suspect', not_confirmed: false, map: 'My knowledge', ...extra })
+const tech = (app, extra) => ({ app, private: false, state: 'suspect', not_confirmed: false, not_tried: false, map: 'My knowledge', ...extra })
 const row = (name, technologies, extra) => ({ name, action: 'click', tags: [], technologies, problems: 0, ...extra })
 const stops = (steps, flows) => ({ steps, flows: flows.map((title) => ({ id: title, title })) })
 
@@ -34,8 +34,8 @@ test('a row has a note only when something needs the person', () => {
 
 test('a technology says in plain words how far it can be trusted', () => {
   assert.deepEqual(stateWords(tech('a.exe', { state: 'trusted' })), { words: 'Trusted', tone: 'ok' })
-  assert.deepEqual(stateWords(tech('a.exe', { state: 'suspect' })), { words: 'Not proven yet', tone: 'info' })
-  assert.deepEqual(stateWords(tech('a.exe', { state: 'suspect', not_confirmed: true })), { words: 'Not tried on this computer yet', tone: 'info' })
+  assert.deepEqual(stateWords(tech('a.exe', { state: 'suspect' })), { words: 'Worked here, not trusted yet', tone: 'info' })
+  assert.deepEqual(stateWords(tech('a.exe', { state: 'suspect', not_tried: true })), { words: 'Not tried on this computer yet', tone: 'info' })
   assert.deepEqual(stateWords(tech('a.exe', { state: 'to_revalidate' })), { words: 'Has to be learned again after an update', tone: 'warn' })
   assert.deepEqual(stateWords(tech('a.exe', { state: 'rejected' })), { words: 'Blocked', tone: 'bad' })
 })
@@ -68,9 +68,14 @@ test('taking a permission back says where to give it again, and nothing when no 
 
 test('one wording says a step has not worked on this computer yet, on a row and in the filter', () => {
   assert.equal(NOT_TRIED, 'Not tried on this computer yet')
-  assert.equal(notTriedWords(row('Save', [tech('a.exe'), tech('b.exe', { not_confirmed: true })])), NOT_TRIED)
+  assert.equal(notTriedWords(row('Save', [tech('b.exe', { not_tried: true })])), NOT_TRIED) // one program: nothing to tell apart
+  // several programs: the ones it has not worked on are named, by the names the person reads
+  setAppNames({ winword: 'Word' })
+  assert.equal(notTriedWords(row('Save', [tech('winword.exe', { not_tried: true }), tech('notepad.exe', { not_tried: true }), tech('a.exe')])), `${NOT_TRIED}: Notepad, Word`)
+  assert.equal(notTriedWords(row('Save', ['a', 'b', 'c', 'd', 'e'].map((a) => tech(`${a}.exe`, { not_tried: true })))), `${NOT_TRIED}: A, B, C +2 more`)
+  setAppNames({})
   assert.equal(notTriedWords(row('Save', [tech('a.exe')])), null)
-  const rows = [row('Save', [tech('a.exe', { not_confirmed: true })]), row('Open', [tech('a.exe')])]
+  const rows = [row('Save', [tech('a.exe', { not_tried: true })]), row('Open', [tech('a.exe')])]
   assert.deepEqual(knowledgeList(rows, '', true).map((r) => r.name), ['Save'])
   assert.deepEqual(knowledgeList(rows, 'open', true), [])
 })

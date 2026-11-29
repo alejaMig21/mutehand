@@ -97,11 +97,13 @@ The one user map where what the tutor teaches is saved.
 _Avoid_: Active map, target
 
 **Not confirmed on this machine**:
-The mark on a step that came from the default map or an import until it has worked once on this machine. On screen it
-always reads "Not tried on this computer yet" (the list tag, the step detail, the "Not tried yet" filter). It is not
+The mark on a step that came from the default map or an import until it has worked once on this machine. On screen the
+words "Not tried on this computer yet" stand for any step that has not worked here yet, whether it came from a map or was
+taught in the chat and never run since (the list tag, which names the programs when a step is learned for several, the step
+detail, the node card, the "Not tried yet" filter). It is not
 "Has to be learned again after an update" (a step that worked here, and the program changed since) and not "Blocked".
 A step with this mark is tried, never held back for a program version that differs from the one it was learned on.
-_Avoid_: Unverified, untrusted, Not proven yet
+_Avoid_: Unverified, untrusted, Not proven yet, It has not worked yet
 
 **Display name** (of a program):
 What a map calls a technology on screen ("Word" for winword.exe). It is data of the map, read before the name the

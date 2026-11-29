@@ -32,7 +32,8 @@ def knowledge_rows(user_db: Path) -> list[dict]:
         row = found.setdefault(step.name, {"name": step.name, "action": step.action, "tags": tags.get(step.name, []),
                                            "technologies": [], "problems": 0})
         row["technologies"].append({"app": step.app, "private": is_private(user_db, step.app, private), "state": report["state"],
-                                    "not_confirmed": report["not_confirmed"], "map": maps.get(step.map_id)})
+                                    "not_confirmed": report["not_confirmed"], "not_tried": report["not_tried"],
+                                    "map": maps.get(step.map_id)})
         row["problems"] += report["state"] in PROBLEMS
     return sorted(found.values(), key=lambda row: row["name"].casefold())
 
@@ -57,7 +58,7 @@ def knowledge_detail(user_db: Path, factory_db: Path | None, name: str) -> dict 
         key = plain_app(step.app)
         technologies.append({
             "app": step.app, "private": hidden, "state": report["state"], "not_confirmed": report["not_confirmed"],
-            "map": maps.get(step.map_id),
+            "not_tried": report["not_tried"], "map": maps.get(step.map_id),
             "why": _why(report["why"], hidden) if report["state"] == str(Status.REJECTED) else None,
             "needs_permission": needs_consent(user_db, step), "permitted": covers(granted, step),
             "needs": {"control": handle("control", scope_of(step).control) if hidden else scope_of(step).control,

@@ -178,7 +178,7 @@ def test_a_step_that_has_not_worked_here_reads_the_same_on_every_row_and_the_fil
         detail = open_step(page, "Save")
         assert [detail.get_by_test_id(f"state-{app}").inner_text() for app in ("winword.exe", "notepad.exe")] == [NOT_TRIED, NOT_TRIED]
         everything = page.inner_text("body")
-        assert "Not proven yet" not in detail.inner_text() and "has not worked here yet" not in everything
+        assert "Not proven yet" not in detail.inner_text() and "has not worked yet" not in everything.lower()
         assert "Not confirmed on this machine" not in everything
 
         chip = page.get_by_test_id("filter-not-tried")

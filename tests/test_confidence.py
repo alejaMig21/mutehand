@@ -135,7 +135,7 @@ def test_a_database_from_before_reasons_were_kept_still_opens(tmp_path):
         db.execute("INSERT INTO step_state (app, name, local_failures, rejected) VALUES ('paint.exe', 'open-menu', 1, 1)")
 
     assert report(user_db) == {"state": "rejected", "successes": 0, "failures": 1, "confidence": 0.2, "why": None,
-                                "not_confirmed": False}
+                                "not_confirmed": False, "not_tried": False}
 
 
 def history(user_db):

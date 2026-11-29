@@ -123,7 +123,7 @@ def test_a_step_opens_program_by_program_with_its_state_blocked_first_and_the_ma
         order = [t.get_attribute("data-testid") for t in card.locator("[data-testid^=tech-]").all()]
         assert order == ["tech-word.exe", "tech-excel.exe", "tech-paint.exe"]  # what needs the person first, then by program
         assert card.get_by_test_id("state-word.exe").inner_text() == "Blocked"
-        assert card.get_by_test_id("state-paint.exe").inner_text() == "Not proven yet"
+        assert card.get_by_test_id("state-paint.exe").inner_text() == "Not tried on this computer yet"
         excel = technology(card, "excel.exe")
         assert "Microsoft Excel" in excel.inner_text() and ".exe" not in card.inner_text()
         assert "From Default knowledge" in excel.inner_text()
@@ -177,7 +177,7 @@ def test_a_blocked_step_says_why_and_is_allowed_again_in_place_without_moving_th
         order = [t.get_attribute("data-testid") for t in card.locator("[data-testid^=tech-]").all()]
         assert order == ["tech-word.exe", "tech-paint.exe"]  # the list stays where it was
         assert technology(card, "paint.exe").bounding_box()["y"] - technology(card, "word.exe").bounding_box()["y"] <= before + 40
-        assert "Not proven yet" in card.get_by_test_id("state-word.exe").inner_text()
+        assert "Not tried on this computer yet" in card.get_by_test_id("state-word.exe").inner_text()
 
 
 def test_a_step_to_learn_again_after_an_update_says_so_and_gives_the_message_with_a_copy_button(tmp_path):

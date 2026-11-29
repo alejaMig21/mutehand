@@ -235,3 +235,22 @@ def test_listing_900_steps_takes_under_half_a_second(tmp_path, server):
 
     assert len(rows(server)) == 30
     assert all(seconds < 0.5 for seconds in timings.values()), timings
+
+
+def test_a_step_that_has_not_worked_here_is_not_tried_whether_it_came_from_a_map_or_was_taught_here(tmp_path, monkeypatch, server):
+    from workflow_factory.steps import find_step, record_outcome
+
+    default = tmp_path / "default.db"
+    write_step(default, step("Save", "Save as", app="excel.exe", origin="factory"))
+    use_default_map(monkeypatch, default)
+    db = tmp_path / "user.db"
+    save_step(db, step("Mine", "Alpha", app="paint.exe"))
+
+    def untried(name, app):
+        [row] = [r for r in rows(server) if r["name"] == name]
+        return next(t for t in row["technologies"] if t["app"] == app)["not_tried"]
+
+    assert untried("Save", "excel.exe") is True and untried("Mine", "paint.exe") is True
+    assert next(t for t in detail(server, "Mine")[1]["technologies"])["not_tried"] is True
+    record_outcome(db, find_step(db, "paint.exe", "Mine"), True)
+    assert untried("Mine", "paint.exe") is False

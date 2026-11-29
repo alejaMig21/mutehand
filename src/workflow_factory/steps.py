@@ -593,6 +593,8 @@ def step_reports(user_db: Path, steps: list[Step]) -> list[dict]:
             "why": json.loads(why) if status == Status.REJECTED and why else None,
             # derived, not stored: learned elsewhere (default or imported map) and not yet worked on this machine
             "not_confirmed": elsewhere(step) and state[0] == 0,
+            # what the screens say: not blocked, not to be learned again, and it has never worked on this machine
+            "not_tried": status == Status.SUSPECT and state[0] == 0,
         })
     return reports
 

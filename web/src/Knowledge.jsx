@@ -318,7 +318,7 @@ function TakenBack({ permission, tech, name, onGiven }) {
     <li data-testid={`taken-back-${tech.app}-${permission.control}-${permission.action}`}>
       <span>Taken back: {phrase}.</span>
       {needed ? <Give tech={tech} name={name} onChanged={onGiven} />
-        : <p className="muted">{permission.stops.steps.length ? 'You can give it again on the step that needs it.' : 'No step needs it now, so nothing stops.'}</p>}
+        : <p className="muted">{permission.stops.steps.length ? 'You can give it again on the step that needs it.' : 'A permission is given when a step is taught in the chat; nothing needs this one now.'}</p>}
     </li>
   )
 }

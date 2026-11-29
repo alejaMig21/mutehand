@@ -134,6 +134,9 @@ input, select, textarea { background: var(--sunk); border: 1px solid var(--line)
 .error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: rgba(255, 122, 122, .14);
   border-left: 4px solid var(--bad); color: var(--ink); }
 .error span { overflow-wrap: anywhere; }
+/* an error on a list screen floats where the notices do, so that the rows under the finger never move */
+.error.floating { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 41; width: max-content; max-width: 90vw;
+  box-sizing: border-box; border-radius: var(--radius); background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
 
 /* the canvas, and the column of nodes to add on its right */
 .workspace { position: relative; flex: 1; min-height: 220px; display: grid; grid-template-columns: minmax(0, 1fr) 340px;
@@ -394,8 +397,8 @@ input[type="number"] { width: 70px; }
 .app-words { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .app-words b { font-size: 16px; }
 .app-found { color: var(--ink); font-weight: 400; }
-.app-notes { flex: none; max-width: 40%; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.app-note { flex: none; max-width: 100%; font-weight: 600; text-align: right; }
+.app-notes { flex: none; max-width: 40%; min-width: min-content; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.app-note { flex: none; max-width: 100%; font-weight: 600; text-align: right; overflow-wrap: normal; } /* a tag wraps between words, never inside one */
 .app-note.tone-info { color: var(--muted); }
 .filter-chip { flex: none; min-height: 44px; padding: 8px 16px; border-radius: 22px; font-weight: 600; }
 .filter-chip[aria-pressed='true'] { background: var(--accent); color: var(--on-accent, #0B1620); border-color: var(--accent); }
@@ -438,7 +441,7 @@ input[type="number"] { width: 70px; }
 .tech-state.tone-warn { color: var(--warn); }
 .tech-state.tone-bad { color: var(--bad); }
 .app-permissions .app-problem { margin-bottom: 8px; }
-@media (max-width: 560px) { .app-note { max-width: 45%; } }
+@media (max-width: 560px) { .app-notes { max-width: 45%; } }
 
 /* Maps: the default map, then the person's; each row says what it is and carries its own controls (wrapping at any width) */
 .maps { display: flex; flex-direction: column; gap: 12px; }

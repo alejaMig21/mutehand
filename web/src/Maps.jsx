@@ -185,7 +185,10 @@ export default function Maps({ onChanged }) {
     <section className="maps" data-testid="maps" aria-labelledby="maps-title">
       <h2 id="maps-title">Maps</h2>
       <p className="muted">A map is a set of steps it has learned. Switch a map off to hide its steps without losing them.</p>
-      {problem && <p className="error" role="alert" data-testid="error">{problem}</p>}
+      {problem && (
+        <div className="error floating" role="alert" data-testid="error"><span>{problem}</span>
+          <button onClick={() => setProblem('')}>Dismiss</button></div>
+      )}
       {load.loadError && !maps.length && (
         <div className="error" role="alert" data-testid="load-error">
           <span>The maps could not be loaded. {load.loadError}</span><button onClick={reload}>Try again</button>

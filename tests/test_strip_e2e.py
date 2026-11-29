@@ -7,6 +7,7 @@ import pytest
 from test_canvas_e2e import choose, editor, node, open_flow, three_actions, three_in_a_row
 
 from workflow_factory import Flow, Node, load_flow, save_step
+from workflow_factory.steps import find_step, record_outcome
 
 from fake_desktop import FakeDesktop, button, save_flow_paint, step
 
@@ -19,7 +20,9 @@ def strip(page):
 
 def test_choosing_a_node_says_what_it_does_and_how_often_it_has_worked_and_shows_no_trust_label(tmp_path):
     db = tmp_path / "user.db"
-    save_step(db, step("open-menu", "Alpha", effect="revealed", factory_successes=2))
+    save_step(db, step("open-menu", "Alpha", effect="revealed"))
+    for _ in range(2):
+        record_outcome(db, find_step(db, "paint.exe", "open-menu"), True)
     save_step(db, step("save-file", "Beta", action="type_value"))
     save_flow_paint(db, Flow(id="row", nodes=[Node("a", "open-menu"), Node("b", "save-file")], edges=[("a", "b")]))
     with editor(tmp_path) as page:

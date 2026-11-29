@@ -874,6 +874,7 @@ def _safety(user_db: Path, steps: list) -> list[dict]:
         sensitive = effective_sensitivity(step) is not None
         marks.append({"state": report["state"], "private": is_private(user_db, step.app, private),
                       "successes": report["successes"], "failures": report["failures"], "counted": bool(step.effect),
+                      "not_tried": report["not_tried"],
                       "adapted_from": adapted.get((step.app, step.name)),
                       "consent": ("given" if covers(granted, step) else "missing") if sensitive else "none"})
     return marks

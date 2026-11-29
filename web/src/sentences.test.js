@@ -63,13 +63,14 @@ test('a step nobody taught says so, and names the hole of a recipe', () => {
 })
 
 test('how often a step has worked is said only where it is counted', () => {
-  const counts = (successes, failures, counted = true) => workedWords({ successes, failures, counted })
+  const counts = (successes, failures, counted = true, not_tried = successes === 0 && failures === 0) => workedWords({ successes, failures, counted, not_tried })
 
   assert.equal(counts(4, 0), 'It has worked 4 times.')
   assert.equal(counts(1, 0), 'It has worked once.')
-  assert.equal(counts(0, 0), 'It has not worked yet.')
+  assert.equal(counts(0, 0), 'Not tried on this computer yet.') // the one wording of every screen
   assert.equal(counts(4, 1), 'It has worked 4 times. Once it did not do what was expected.')
-  assert.equal(counts(0, 2), 'It has not worked yet. 2 times it did not do what was expected.')
+  assert.equal(counts(0, 2), '2 times it did not do what was expected.')
+  assert.equal(counts(5, 0, true, true), 'Not tried on this computer yet.') // from a map: it worked elsewhere, not here
   assert.equal(counts(3, 0, false), '') // nothing on screen to compare with: nothing is counted
   assert.equal(workedWords(undefined), '')
 })

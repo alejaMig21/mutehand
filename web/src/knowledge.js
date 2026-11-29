@@ -45,7 +45,15 @@ export const knowledgeList = (rows, query, notTried = false) => rows.filter((row
   && searchMatches(query, row.name, [...row.tags, ...row.technologies.map((t) => appLabel(t.app))]))
 
 // The tag on a row with a technology that has not worked here yet, or null.
-export const notTriedWords = (row) => (row.technologies.some((t) => t.not_confirmed) ? NOT_TRIED : null)
+// A step learned for several programs names the ones it has not worked on, so the person can tell which.
+const NAMED = 3
+export function notTriedWords(row) {
+  const names = [...new Set(row.technologies.filter((t) => t.not_tried).map((t) => appLabel(t.app)))].sort((a, b) => a.localeCompare(b))
+  if (!names.length) return null
+  const programs = new Set(row.technologies.map((t) => t.app)).size
+  if (programs < 2) return NOT_TRIED
+  return `${NOT_TRIED}: ${names.slice(0, NAMED).join(', ')}${names.length > NAMED ? ` +${names.length - NAMED} more` : ''}`
+}
 
 // The note on a step's row, or null when nothing there needs the person.
 export const noteWords = (row) => (row.problems ? { words: `${row.problems} ${row.problems === 1 ? 'needs' : 'need'} attention`, tone: 'warn' } : null)
@@ -53,11 +61,11 @@ export const noteWords = (row) => (row.problems ? { words: `${row.problems} ${ro
 // How far a technology of a step can be relied on, in plain words (the server's states, in the person's).
 const STATES = {
   trusted: { words: 'Trusted', tone: 'ok' },
-  suspect: { words: 'Not proven yet', tone: 'info' },
+  suspect: { words: 'Worked here, not trusted yet', tone: 'info' },
   to_revalidate: { words: 'Has to be learned again after an update', tone: 'warn' },
   rejected: { words: 'Blocked', tone: 'bad' },
 }
-export const stateWords = ({ state, not_confirmed: notConfirmed }) => (state === 'suspect' && notConfirmed ? { words: NOT_TRIED, tone: 'info' }
+export const stateWords = ({ state, not_tried: notTried }) => (state === 'suspect' && notTried ? { words: NOT_TRIED, tone: 'info' }
   : STATES[state] ?? { words: state.replaceAll('_', ' '), tone: 'info' })
 
 // What a permission lets the apprentice do. "*" is every control of the technology.
