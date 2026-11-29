@@ -397,8 +397,8 @@ input[type="number"] { width: 70px; }
 .app-words { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .app-words b { font-size: 16px; }
 .app-found { color: var(--ink); font-weight: 400; }
-.app-notes { flex: none; max-width: 40%; min-width: min-content; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.app-note { flex: none; max-width: 100%; font-weight: 600; text-align: right; overflow-wrap: normal; } /* a tag wraps between words, never inside one */
+.app-notes { flex: none; max-width: 40%; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.app-note { flex: none; max-width: 100%; font-weight: 600; text-align: right; overflow-wrap: break-word; } /* a tag wraps between words; only a word longer than the row is ever broken */
 .app-note.tone-info { color: var(--muted); }
 .filter-chip { flex: none; min-height: 44px; padding: 8px 16px; border-radius: 22px; font-weight: 600; }
 .filter-chip[aria-pressed='true'] { background: var(--accent); color: var(--on-accent, #0B1620); border-color: var(--accent); }

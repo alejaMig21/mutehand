@@ -16,7 +16,7 @@ from test_stopped_e2e import card, stopped
 from workflow_factory import consents, list_doubts, save_step
 from workflow_factory.maps import create_named_map
 from workflow_factory.queue import answer_doubt
-from workflow_factory.steps import revalidate_changed_versions, write_step
+from workflow_factory.steps import find_step, record_outcome, revalidate_changed_versions, write_step
 
 from fake_desktop import FakeDesktop, button, step, use_default_map
 
@@ -169,6 +169,7 @@ def test_a_step_that_has_not_worked_here_reads_the_same_on_every_row_and_the_fil
     db = tmp_path / "user.db"
     revalidate_changed_versions(db, "notepad.exe", "2.0")  # a program a run has met has a version to compare: the other has none
     save_step(db, step("Mine", "Alpha", app="paint.exe"))
+    record_outcome(db, find_step(db, "paint.exe", "Mine"), True)  # it has worked here: it is not tried-less
     with home(tmp_path) as (page, _):
         knowledge_screen(page)
         for name in ("Save", "Open"):
