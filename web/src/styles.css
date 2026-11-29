@@ -383,11 +383,11 @@ input[type="number"] { width: 70px; }
 .empty-state .primary { margin-top: 16px; }
 
 /* Knowledge: the filter, one row per step, the opened step under its row with a section for each program */
-.apps-search { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
-.apps-search > div { display: flex; gap: 12px; }
-.apps-search input { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 8px 14px; border-radius: 12px; font-size: 16px; }
-.apps-grid { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 860px) { .apps-grid { grid-template-columns: minmax(0, 1fr); } }
+.knowledge-search { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.knowledge-search > div { display: flex; gap: 12px; }
+.knowledge-search input { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 8px 14px; border-radius: 12px; font-size: 16px; }
+.knowledge-grid { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 860px) { .knowledge-grid { grid-template-columns: minmax(0, 1fr); } }
 .home .app-row { width: 100%; min-height: 64px; justify-content: flex-start; gap: 12px; padding: 10px 16px; text-align: left; border-width: 1.5px; border-radius: 14px; }
 .app-row:hover:not(:disabled) { border-color: var(--muted); }
 .app-row .chip, .app-card .chip { width: 44px; height: 44px; border-radius: 12px; font-size: 20px; }
@@ -403,7 +403,7 @@ input[type="number"] { width: 70px; }
 .app-note.tone-bad { color: var(--bad); }
 .app-note.tone-warn { color: var(--warn); }
 .app-row > svg { flex: none; color: var(--muted); }
-.apps-more { display: flex; justify-content: center; margin: 16px 0 0; }
+.knowledge-more { display: flex; justify-content: center; margin: 16px 0 0; }
 .app-card { display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--surface); border: 1.5px solid var(--accent); border-radius: 14px; }
 .app-card > header { display: flex; align-items: center; gap: 12px; }
 .app-card h2 { font-size: 20px; }

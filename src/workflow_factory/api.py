@@ -746,7 +746,7 @@ class ApiServer:
                         return self._send(200, {"step": name, "action": "permission"})
                     (reject_step if mark[3] == "reject" else restore_step)(api.user_db, app, name)
                     return self._send(200, {"step": name, "action": mark[3]})
-                if path == "/api/consents" and method == "DELETE":  # revoke only: granting happens at teaching time
+                if path == "/api/consents" and method == "DELETE":  # revoke only: a permission is granted when teaching or in a step detail
                     body = self._body()
                     control = next((c.control for c in consents(api.user_db) if c.app == body["app"]  # a private app's control is a handle
                                     and handle("control", c.control) == body["control"]), body["control"])

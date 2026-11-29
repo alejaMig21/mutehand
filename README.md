@@ -78,7 +78,7 @@ The default map is a stand-in file in that folder, except in `first-day-real`.
 |---|---|
 | `uv run mutehand run --flow <id>` | run a flow now, without the editor (exit codes 0 to 5, a report in the data folder; `--help` lists the options) |
 | `uv run mutehand schedule create ...` | run a flow every day with Windows Task Scheduler (`create`, `list`, `delete`) |
-| `uv run mutehand knowledge export` | move lessons and flows between machines (`export`, `import`, `build-factory`) |
+| `uv run mutehand knowledge export` | the older command line path for factory flow templates (`export`, `import`, `build-factory`); knowledge maps are managed in Knowledge, not here |
 
 Your data lives in `%LOCALAPPDATA%\workflow-factory` (`user.db`, `reports\`); set `WORKFLOW_FACTORY_USER_DB` or
 `WORKFLOW_FACTORY_REPORT_DIR` to move it. It needs the `agent-desktop` command line tool (the adapter looks for the

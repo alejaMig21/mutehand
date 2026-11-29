@@ -111,13 +111,12 @@ def map_report(path: Path, private: frozenset[str] = frozenset(), name: str = ""
 
 def describe(user_db: Path, which: str) -> dict:
     """The report of one of the person's maps, found by its name or id. A private technology is only counted."""
-    from workflow_factory.maps import list_maps
+    from workflow_factory.maps import find_map, list_maps
     from workflow_factory.tutor import private_apps
 
-    maps = list_maps(user_db)
-    found = next((m for m in maps if which == m.id or which.casefold() == m.name.casefold()), None)
+    found = find_map(user_db, which)
     if found is None:
-        raise ValueError(f"no map called {which!r}; the maps are: {', '.join(m.name for m in maps)}")
+        raise ValueError(f"no map called {which!r}; the maps are: {', '.join(m.name for m in list_maps(user_db))}")
     return map_report(found.path, private_apps(user_db), found.name)
 
 

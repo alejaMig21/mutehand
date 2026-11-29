@@ -46,5 +46,6 @@ layer becomes the **default map**, and the user layer becomes any number of **us
 - The tutor tools save into the receiving map and list across enabled maps (with the map each step comes from).
 - A first install ships with the default map on, so the first day is no longer empty for the programs it covers; for others the chat
   remains the way.
+- A copy of the default map or an imported map keeps its steps "not confirmed" through a per-step table in the person's database (`map_borrowed`), so the mark follows where the content came from; the display names of technologies live in the map (`app_display`).
 - Built in order: layers; the Knowledge screen; map management; tutor tools; teaching to drag; the first day; building and approving the
   default map; acceptance with non-technical personas.

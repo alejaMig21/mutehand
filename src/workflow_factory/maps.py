@@ -234,7 +234,7 @@ def set_receiving(user_db: Path, map_id: str) -> None:
         db.execute("UPDATE maps SET receiving = (id = ?)", (map_id,))
 
 
-# What a map calls a program on screen ("Word" for winword.exe): data of the map, keyed by the plain app name. Optional.
+# What a map calls a program on screen, as a person knows it: data of the map, keyed by the plain app name. Optional.
 DISPLAY = "CREATE TABLE IF NOT EXISTS app_display (app TEXT PRIMARY KEY, name TEXT NOT NULL)"
 
 
@@ -300,6 +300,11 @@ def _free_name(user_db: Path, wanted: str, fallback: str) -> str:
         n += 1
         name = f"{fallback} {n}"
     return name
+
+
+def find_map(user_db: Path, which: str) -> Map | None:
+    """The map whose id is `which` or whose name is, ignoring capitals; None when there is none."""
+    return next((m for m in list_maps(user_db) if which == m.id or which.casefold() == m.name.casefold()), None)
 
 
 def named_map(user_db: Path, map_id: str) -> Map:

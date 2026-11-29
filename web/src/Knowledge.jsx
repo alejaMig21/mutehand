@@ -73,7 +73,7 @@ export default function Knowledge({ target, onTarget }) {
           <>
             <Maps onChanged={mapsChanged} />
             <h2 className="steps-title">Steps</h2>
-            <div className="apps-search" role="search">
+            <div className="knowledge-search" role="search">
               <label htmlFor="knowledge-search">Find a step</label>
               <div>
                 <input id="knowledge-search" data-testid="knowledge-search" type="search" value={typed} maxLength={MAX_SEARCH}
@@ -84,7 +84,7 @@ export default function Knowledge({ target, onTarget }) {
             </div>
           </>
         )}>
-        <ul className="apps-grid">
+        <ul className="knowledge-grid">
           {rows.slice(0, shown).map((row) => {
             const note = noteWords(row)
             const untried = notTriedWords(row)
@@ -118,7 +118,7 @@ export default function Knowledge({ target, onTarget }) {
           })}
         </ul>
         {rows.length > shown && (
-          <p className="apps-more">
+          <p className="knowledge-more">
             <button data-testid="knowledge-show-more" onClick={() => setShown(shown + PAGE)}>Show {rows.length - shown} more steps</button>
           </p>
         )}

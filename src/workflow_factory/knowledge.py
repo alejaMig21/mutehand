@@ -156,7 +156,9 @@ def _read_json(path: Path):
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="workflow_factory.knowledge")
+    parser = argparse.ArgumentParser(
+        prog="workflow_factory.knowledge",
+        description="The older command line path for factory flow templates. Knowledge maps are managed in the Knowledge screen.")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser("export", help="write the user knowledge (steps and flows) as JSON")
     export.add_argument("--user-db", type=Path, default=default_user_db())
