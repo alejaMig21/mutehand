@@ -883,6 +883,6 @@ def _safety(user_db: Path, steps: list) -> list[dict]:
 def _step_view(step, private: bool) -> dict:
     """What the palette needs: never the secret reference, never pixels, and of a private app only the control's role."""
     view = {"role": step.locator.role} if private else asdict(step.locator)
-    return {"app": step.app, "name": step.name, "origin": str(step.origin), "action": step.action,
+    return {"app": step.app, "name": step.name, "origin": str(step.origin), "action": step.action, "key": step.key,
             "sensitive": str(step.sensitive) if step.sensitive else None,
             "locator": view}

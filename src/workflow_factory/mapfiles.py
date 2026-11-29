@@ -27,7 +27,7 @@ from workflow_factory.maps import (
     set_display_name,
     unused_name,
 )
-from workflow_factory.steps import COLUMNS, Origin, Status, Step, _row_to_step, _select, step_from_dict, step_to_dict, write_step
+from workflow_factory.steps import Origin, Status, Step, _row_to_step, _select, step_from_dict, step_rows, step_to_dict, write_step
 
 KIND = "mutehand-map"
 FORMAT_VERSION = 1
@@ -59,7 +59,7 @@ def map_steps(m: Map) -> list[Step]:
     if db is None:
         return []
     with closing(db):
-        return [_row_to_step(row) for row in _select(db, f"SELECT {COLUMNS} FROM steps ORDER BY name, app")]
+        return [_row_to_step(row) for row in step_rows(db, tail="ORDER BY name, app")]
 
 
 def _map_tags(m: Map) -> dict[str, list[str]]:

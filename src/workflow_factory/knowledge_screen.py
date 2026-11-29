@@ -29,7 +29,7 @@ def knowledge_rows(user_db: Path) -> list[dict]:
     maps = {m.id: m.name for m in list_maps(user_db)}
     found: dict[str, dict] = {}
     for step, report in zip(steps, reports, strict=True):
-        row = found.setdefault(step.name, {"name": step.name, "action": step.action, "tags": tags.get(step.name, []),
+        row = found.setdefault(step.name, {"name": step.name, "action": step.action, "key": step.key, "tags": tags.get(step.name, []),
                                            "technologies": [], "problems": 0})
         row["technologies"].append({"app": step.app, "private": is_private(user_db, step.app, private), "state": report["state"],
                                     "not_confirmed": report["not_confirmed"], "not_tried": report["not_tried"],
@@ -68,7 +68,7 @@ def knowledge_detail(user_db: Path, factory_db: Path | None, name: str) -> dict 
         })
     technologies.sort(key=lambda t: (_problem_first(t["state"]), t["app"]))
     first = mine[0][0]
-    return {"name": name, "action": first.action, "tags": all_tags(user_db).get(name, []), "technologies": technologies}
+    return {"name": name, "action": first.action, "key": first.key, "tags": all_tags(user_db).get(name, []), "technologies": technologies}
 
 
 def _permissions(user_db: Path, of_app: list, this: object, granted: list[Consent], flows: list, hidden: bool) -> list[dict]:

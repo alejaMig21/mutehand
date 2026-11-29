@@ -69,6 +69,7 @@ def build_server(user_db: Path, desktop_for: Callable[[str], Desktop], factory_d
         action: str = "click", sensitive: str | None = None, secret_ref: str | None = None,
         tags: list[str] | None = None, point: list[float] | None = None, to_role: str | None = None,
         to_control_name: str | None = None, to_automation_id: str | None = None, to_point: list[float] | None = None,
+        key: str | None = None,
     ) -> dict:
         """Do the action once, measure its effect and save the step at once. Name the step by what it does
         ("Save"), never by a program: a name with a technology in it is refused. Teaching the same name on another
@@ -84,11 +85,17 @@ def build_server(user_db: Path, desktop_for: Callable[[str], Desktop], factory_d
         control with the node's text (type_value inserts and keeps what was there; use set_value for a field that
         already holds something, such as a file name); like type_value it only proves the control here. action="click"
         may take one `point` [fx, fy] of the control for a control whose normal click does nothing: it is then a
-        physical click at that spot, so the program must be in front (wrong_window otherwise) and the mouse is taken."""
+        physical click at that spot, so the program must be in front (wrong_window otherwise) and the mouse is taken.
+        action="press_key" takes `key`, one named key learned with the step ("Move right" is `right`); the node says
+        how many times with its `count` field. Only these keys are accepted, anything else is refused (invalid_key)
+        before the app is touched: right, left, up, down, home, end, each also with shift+ or ctrl+, and backspace,
+        delete, escape, tab, return. No letter with ctrl or alt: keyboard shortcuts are not part of this. Teaching
+        proves the control and presses nothing. The same step name on another program must press the same key
+        (key_differs). A run presses the key only while the program is in front."""
         to = Locator(to_role, to_control_name, to_automation_id) if to_role and to_control_name else None
         return tutor.teach_step(
             user_db, desktop_for(app), name, Locator(role, control_name, automation_id), action,
-            Sensitivity(sensitive) if sensitive else None, secret_ref, tags, point, to, to_point)
+            Sensitivity(sensitive) if sensitive else None, secret_ref, tags, point, to, to_point, key)
 
     @server.tool(name="teach_lesson")
     @_code_only

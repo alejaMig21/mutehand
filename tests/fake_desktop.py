@@ -142,7 +142,8 @@ class FakeDesktop:
         self._acting()
         self.calls.append(("press_key", key))
         self.pressed.append((key, self.foreground))
-        typed = {"return": "\n", "space": " "}.get(key, key[6:].upper() if key.startswith("shift+") else key if len(key) == 1 else "")
+        letter = key[6:].upper() if key.startswith("shift+") and len(key) == 7 else key if len(key) == 1 else ""  # named keys type nothing
+        typed = {"return": "\n", "space": " "}.get(key, letter)
         if key == "ctrl+v":
             typed = self.board.text() or ""
         if self.foreground == self._app_key.process:
